@@ -1,0 +1,28 @@
+# Alphabet Economy
+
+[Play Alphabet Economy](https://kingdomovuigeil.github.io/gridroom/alphabet-economy/)
+
+Fill every category from a shared bank of 26 letters. Each letter can appear once across the entire board, including within a single word. Each unused letter earns one point when you finish. See if you can reach the maximum score for that board.
+
+There are 450 boards across 28 categories. Choose **New game** to switch between Classic (four categories), Tricky (five) and Expert (six). Each level has 150 boards.
+
+## Controls
+
+Select a category, then type or tap the letters. A tick means the entry is accepted. Enter moves to the next unfinished category or finishes the board. The up and down arrow keys switch categories. Backspace returns one letter to the bank. Clear returns the whole word. Undo or Ctrl/Cmd+Z reverses the last edit.
+
+The game accepts words in its built-in English lists, including some plurals, regional spellings and abbreviations. Use A to Z without spaces, accents or punctuation. **Word list** shows all accepted answers for the selected category and highlights those you can still afford. **Hint** suggests a move that leaves a path to a solution. Taking a hint or choosing a word from the list marks the round as assisted.
+
+## Running locally
+
+Serve this directory over HTTP using a static server such as `python3 -m http.server 8000`, then open [the local game](http://localhost:8000/). The game needs no build step or external services. Progress, best scores and the sound setting stay in the current browser.
+
+Run `node verify.mjs` with Node.js 24 to check all word lists, boards, hints and scores. The test uses an independent search to confirm the maximum score of each board.
+
+## Project files
+
+- `boards.json` contains ordered category IDs and the maximum score on each board. Keep the board order stable because saved games use the array index.
+- `words.json` contains the accepted entries grouped by category.
+- `engine.js` validates entries, tracks spent letters and solves boards with optional fixed words.
+- `app.js` handles controls, hints, saved progress, statistics and sound.
+- `index.html`, `style.css`, `art.js`, `pig.svg` and `mark.svg` supply the interface and illustrations.
+- `fonts/` includes DM Sans, Space Grotesk and Fraunces with their SIL Open Font Licenses.
