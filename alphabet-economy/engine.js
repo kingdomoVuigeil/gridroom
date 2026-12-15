@@ -45,7 +45,9 @@ export function evaluate(dict,ids,words){
    else owners.set(c,index);
   }
  });
- return {owners,valid,count:valid.filter(Boolean).length,left:26-owners.size};
+ // Each accepted category earns one point. The balance only tracks available keys.
+ const count=valid.filter(Boolean).length;
+ return {owners,valid,count,points:count,left:alphabet.length-owners.size};
 }
 // Find the cheapest disjoint set. A row with few compatible options branches first.
 // A lower bound on the cost of the other rows cuts off non-improving branches.
@@ -90,13 +92,9 @@ export function solve(dict,ids,fixed=[]){
 // Keep as many accepted entries as possible when the player has painted themselves into a corner.
 export function suggest(dict,ids,words,active){
  const {valid}=evaluate(dict,ids,words);
+ if(valid.every(Boolean))return words.slice();
  const keep=valid.map((ok,i)=>ok?words[i]:'');
  const populated=keep.map((x,i)=>x?i:-1).filter(i=>i>=0);
- if(valid.every(Boolean)){
-  const better=solve(dict,ids);
-  if(remaining(better)>remaining(words))return better;
-  return words.slice();
- }
  const choices=[];
  for(let n=0;n<1<<populated.length;n++){
   const pinned=keep.slice();let removed=0;

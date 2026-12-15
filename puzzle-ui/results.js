@@ -46,20 +46,28 @@ export function counted(n, label, plural = label + 's') {
 }
 export const shareIcon = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 10 8-5M8 14l8 5"/><circle cx="5.5" cy="12" r="3"/><circle cx="18.5" cy="4.5" r="3"/><circle cx="18.5" cy="19.5" r="3"/></svg>';
 
-// Share only public game links and performance. A cancelled share stays cancelled.
-export async function shareResult(title, lines, status, device = navigator, href = location.href) {
+export function shareResult(title, lines, status, device = navigator, href = location.href) {
   const link = new URL('./', href).href;
   const text = [title, ...lines].join('\n');
+  return deliver({title, text, url:link}, text+'\n'+link, status, device);
+}
+
+// Keep the game link inside the message so a target cannot select just the URL field.
+export function shareTextResult(title, lines, status, {copyOnly=false,device=navigator,href=location.href}={}) {
+  const text = [title, ...lines, new URL('./',href).href].join('\n');
+  return deliver(copyOnly ? null : {text}, text, status, device);
+}
+
+async function deliver(payload, message, status, device) {
   status.textContent = '';
-  if (typeof device.share === 'function') {
+  if (payload && typeof device.share === 'function') {
     try {
-      await device.share({title, text, url:link});
+      await device.share(payload);
       return;
     } catch (error) {
       if (error?.name === 'AbortError') return;
     }
   }
-  const message = text+'\n'+link;
   try {
     await device.clipboard.writeText(message);
     status.textContent = 'Result and game link copied to clipboard.';
@@ -68,7 +76,7 @@ export async function shareResult(title, lines, status, device = navigator, href
     const box = status.ownerDocument.createElement('textarea');
     box.setAttribute('aria-label', 'Result to copy');
     box.readOnly = true;
-    box.rows = lines.length + 3;
+    box.rows = Math.min(12,message.split('\n').length + 1);
     box.value = message;
     status.append(box);
     box.focus();

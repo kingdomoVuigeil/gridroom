@@ -32,7 +32,7 @@ for (const [id, list] of Object.entries(words)) {
   }).sort((a, b) => a[0] - b[0]);
 }
 
-// Independently rule out any cheaper solution with a fixed category order.
+// The stored target checks the solver's letter efficiency, independent of player scores.
 // Use raw lists, including anagrams, without engine search or option pruning.
 function canBeat(ids, target) {
   const groups = ids.map(id => costs[id]).sort((a, b) => a.length - b.length);
@@ -62,6 +62,7 @@ function checkAnswer(ids, answer, expectedLeft) {
   assert.equal(remaining(answer), expectedLeft, context);
   const evaluated = evaluate(dict, ids, answer);
   assert.equal(evaluated.count, ids.length, context);
+  assert.equal(evaluated.points, ids.length, context);
   assert.ok(evaluated.valid.every(Boolean), context);
   assert.equal(evaluated.left, expectedLeft, context);
   answer.forEach((word, i) => {
@@ -73,11 +74,17 @@ const opening = boards[0].ids;
 assert.deepEqual(opening, ['animal', 'colour', 'fruit', 'body']);
 const example = ['CAT', 'RED', 'PLUM', 'SKIN'];
 checkAnswer(opening, example, 12);
+// Both solutions earn four points even though one spends three more letters.
+const shorter = ['OX', 'RED', 'FIG', 'JAW'];
+checkAnswer(opening, shorter, 15);
 assert.deepEqual(solve(dict, opening, example), example);
-checkAnswer(opening, suggest(dict, opening, example, 0), boards[0].target);
+assert.deepEqual(suggest(dict, opening, example, 0), example);
+assert.equal(evaluate(dict, opening, ['', '', '', '']).points, 0);
+assert.equal(evaluate(dict, opening, ['RED', 'CAT', 'FIG', '']).points, 1);
 const conflict = ['CAT', 'RED', 'FIG', 'LIP'];
 assert.deepEqual(evaluate(dict, opening, conflict).valid, [true, true, false, false]);
 assert.equal(evaluate(dict, opening, conflict).left, 15);
+assert.equal(evaluate(dict, opening, conflict).points, 2);
 assert.equal(solve(dict, opening, conflict), null);
 assert.equal(solve(dict, opening, ['CAT', 'RED', 'APPLE']), null);
 assert.equal(solve(dict, opening, ['ZZZ']), null);
@@ -113,6 +120,7 @@ for (const { ids, target } of boards) {
   for (let i = 0; i < ids.length; i++) {
     rows++;
     const partial = Object.freeze(answer.map((word, j) => i === j ? '' : word));
+    assert.equal(evaluate(dict, ids, partial).points, ids.length - 1);
     const fixed = solve(dict, ids, partial);
     const hint = suggest(dict, ids, partial, i);
     for (const completion of [fixed, hint]) {
@@ -132,5 +140,5 @@ for (const hints of [0,1,2,4,10]) {
     assert.ok(starsFor({hints,lists,legacyHelp:true}) < 3);
   }
 }
-console.log('PASS:', unique.size, 'unique boards and optimal targets,', covered.size,
-  'categories,', entries, 'entries,', rows, 'fixed-word and hint checks, star ratings.');
+console.log('PASS:', unique.size, 'unique boards,', covered.size,
+  'categories,', entries, 'entries,', rows, 'fixed-word and hint checks, category points and star ratings.');

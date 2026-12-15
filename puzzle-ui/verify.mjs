@@ -75,7 +75,7 @@ assert.equal(counted(1, 'word list view'), '1 word list view');
 assert.equal(counted(2, 'wrong guess', 'wrong guesses'), '2 wrong guesses');
 
 for (const [title, path, lines] of [
-  ['Alphabet Economy', 'alphabet-economy', ['Classic · Board 1 · 4/4 words', '⭐⭐☆ · 12/15 points · 0:44', '0 hints · 1 word list view']],
+  ['Alphabet Economy', 'alphabet-economy', ['Classic · Board 1', '⭐⭐☆ · 4/4 points · 0:44', '0 hints · 1 word list view']],
   ['Language Hacker', 'language-hacker', ['Mixed languages · Mixed difficulty', '9/10 solved · 875/1000 points · 1:15', '1 hint · 0 wrong guesses · 1 skip', '🟩🟨🟩🟩🟩🟩🟩🟩🟩⬜']]
 ]) {
   const url = 'https://example.test/gridroom/' + path + '/';
@@ -115,3 +115,34 @@ for (const [title, path, lines] of [
   assert.ok(field.readOnly && field.focused && field.selected && field['aria-label']);
 }
 console.log('PASS: active time, saved rounds, formatting, native share, cancel, clipboard and manual copy for both games.');
+
+// Keep the full round and game link together for apps that only accept one item.
+{
+  const { shareTextResult } = await import('./results.js');
+  const title = 'Alphabet Economy';
+  const lines = [
+    '⭐⭐⭐ Solved unaided', 'Classic · Board 1', '4/4 points · ⏱️ 1:27',
+    '0 hints · 0 word list views', '', 'Animal · CAT', 'Colour · RED',
+    'Fruit · PLUM', 'Body part · SKIN', ''
+  ];
+  const link = 'https://example.test/gridroom/alphabet-economy/';
+  const href = link + 'index.html?test=1#board';
+  const message = [title,...lines,link].join('\n');
+  const status = {textContent:''};
+  const shares = [], copies = [];
+  const clipboard = {async writeText(text) { copies.push(text); }};
+  const device = {async share(payload) { shares.push(payload); }, clipboard};
+  const run = options => shareTextResult(title, lines, status, {href,device,...options});
+
+  await run();
+  assert.deepEqual(shares, [{text:message}]);
+  assert.deepEqual(copies, []);
+  await run({copyOnly:true});
+  assert.equal(shares.length, 1);
+  assert.deepEqual(copies, [message]);
+  await run({device:{clipboard}});
+  assert.deepEqual(copies, [message,message]);
+  await run({device:{clipboard,async share() { throw new DOMException('Cancelled','AbortError'); }}});
+  assert.equal(copies.length, 2);
+}
+console.log('PASS: complete text-only result, explicit copy, clipboard fallback and cancellation.');
