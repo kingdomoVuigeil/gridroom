@@ -1,0 +1,11 @@
+#shareStatus:empty{display:none}
+#shareStatus{overflow-wrap:anywhere;text-align:center}
+#shareStatus textarea{
+ display:block;width:100%;margin-top:.6rem;padding:10px 12px;border:1px solid currentColor;
+ border-radius:10px;color:var(--ink);background:var(--paper);font:1rem/1.45 DM,system-ui,sans-serif
+}
+.resultLine{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 14px;font-variant-numeric:tabular-nums}
+.resultLine span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.resultLine svg{height:18px;width:18px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#share{min-height:44px}
+#share svg{height:19px;width:19px}

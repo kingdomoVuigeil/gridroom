@@ -1,9 +1,11 @@
-import {alphabet, names, mask, normalize, dictionary, evaluate, solve, suggest} from './engine.js';
+import {alphabet, names, mask, normalize, dictionary, evaluate, solve, suggest, starsFor} from './engine.js?v=2';
 import {sticker} from './art.js';
+import {PlayTimer, timeText, counted, shareIcon, shareResult} from '../puzzle-ui/results.js';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>';
 const storageKey = 'alphabet-economy.v1';
+const timer = new PlayTimer();
 const levels = {4:'Classic',5:'Tricky',6:'Expert'};
 const modal = $('modal');
 let boards, dict, state, report, audio;
@@ -14,10 +16,12 @@ const group = i => dict[board().ids[i]];
 const indexOK = (i, n) => Number.isInteger(i) && i >= 0 && i < n;
 
 function reset(index) {
-  Object.assign(state,{index, entries:boards[index].ids.map(()=>''), active:0, assisted:false, ended:false});
+  Object.assign(state,{index, entries:boards[index].ids.map(()=>''), active:0, hints:0, lists:0, legacyHelp:false, ended:false});
+  timer.load(0);
   history = [];
 }
 function save() {
+  state.elapsedMs=timer.read();
   try { localStorage.setItem(storageKey,JSON.stringify({...state,history:history.slice(-80)})); }
   catch { /* The game can also run without persistent storage. */ }
 }
@@ -36,14 +40,17 @@ function restore() {
   state.index = old.index;
   state.active = old.active;
   state.entries = old.entries;
-  state.assisted = !!old.assisted;
+  state.hints=Number.isSafeInteger(old.hints)&&old.hints>=0?old.hints:0;
+  state.lists=Number.isSafeInteger(old.lists)&&old.lists>=0?old.lists:0;
+  state.legacyHelp=!!(old.legacyHelp || old.assisted);
   state.ended = !!old.ended && evaluate(dict,ids,state.entries).valid.every(Boolean);
+  timer.load(old.elapsedMs,!state.ended);
   if (Array.isArray(old.history)) history=old.history.filter(safe).slice(-80);
   if (Array.isArray(old.seen)) state.seen=old.seen.filter(i=>indexOK(i,boards.length));
   boards.forEach(({target},i)=>{
     const score=old.best?.[i];
     if (Number.isInteger(score?.left) && score.left>=0 && score.left<=target)
-      state.best[i]={left:score.left,solo:!!score.solo};
+      state.best[i]={left:score.left,stars:[1,2,3].includes(score.stars)?score.stars:score.solo?3:2};
   });
 }
 function tone(notes, duration=.11) {
@@ -78,6 +85,28 @@ function animate(el,name) {
   void el.offsetWidth;
   el.classList.add(name);
 }
+function stars(n) {
+  return '<span class="stars" role="img" aria-label="'+n+' of 3 stars">'+
+    [1,2,3].map(i=>'<svg aria-hidden="true" class="'+(i>n?'empty':'')+'"><use href="#i-star"/></svg>').join('')+'</span>';
+}
+function updateRating() {
+  const n=starsFor(state);
+  $('rating').innerHTML=stars(n);
+  $('rating').title=state.ended?counted(n,'star')+' earned':counted(n,'star')+' available. Finish without help for all three.';
+  $('actions').classList.toggle('noCost',n===1||state.ended);
+  const cost=n>1?' Costs one star.':'';
+  $('words').title='Open the word list.'+cost;
+  $('hint').title='Get a hint.'+cost;
+}
+function recordHelp(type) {
+  const before=starsFor(state);
+  state[type]++;
+  const after=starsFor(state);
+  updateRating();
+  save();
+  return '<div class="helpCost">'+stars(after)+'<span>'+
+    (before>after?'One star spent. ':'')+counted(after,'star')+' left.</span></div>';
+}
 function reject(text,invalid=false) {
   const row=$('rows').children[state.active];
   if (invalid) row.classList.add('invalid');
@@ -90,6 +119,7 @@ function draw() {
   report=evaluate(dict,ids,entries);
   const {owners,valid,count,left}=report,ready=count===ids.length;
   $('board').dataset.size=ids.length;
+  updateRating();
   $('count').textContent=count+' / '+ids.length;
   $('progress').innerHTML=valid.map(ok=>'<i class="'+(ok?'done':'')+'"></i>').join('');
   $('rows').innerHTML=ids.map((id,i)=>{
@@ -193,7 +223,8 @@ function help() {
     '<p class="sample">If your animal is <b>CAT</b>, you can use <b>RED</b> for a colour. You can’t use <b>TAN</b> because you already spent T and A.</p>'+
     '<p>Tap a category, then type or tap the letter keys. A tick means the word fits. Press Enter to move on. Clear a word or use Backspace to get letters back.</p>'+
     '<p><b>Score one point per unused letter.</b> Finish when all words fit, or keep editing to raise your score.</p>'+
-    '<p class="muted">The game checks a curated English word list. Leave out spaces, accents and punctuation. Some common abbreviations count. Hints and words picked from the list mark a round as assisted.</p>'+
+    '<p><b>Earn three stars</b> by completing the board without help. Opening Word list or Hint costs one star each time, even if you close it straight away. You always keep one star for finishing.</p>'+
+    '<p class="muted">The game checks a curated English word list. Leave out spaces, accents and punctuation. Some common abbreviations count.</p>'+
     '<button id="gotIt" class="btn green">Got it</button>');
   $('gotIt').onclick=()=>modal.close();
 }
@@ -218,21 +249,21 @@ function choose() {
 function stats() {
   const scores=Object.entries(state.best);
   const perfect=scores.filter(([i,s])=>s.left===boards[i].target).length;
-  const solo=scores.filter(([,s])=>s.solo).length;
+  const solo=scores.filter(([,s])=>s.stars===3).length;
   const saved=scores.reduce((a,[,s])=>a+s.left,0);
   const card=(n,label)=>'<p><b>'+n+'</b>'+label+'</p>';
   popup('Your stats','<div class="statgrid">'+card(scores.length,'Boards solved')+card(saved,'Letters saved')+
-    card(perfect,'Perfect scores')+card(solo,'Solved unaided')+'</div><div class="sample">'+
+    card(perfect,'Max points')+card(solo,'Three-star boards')+'</div><div class="sample">'+
     Object.entries(levels).map(([size,name])=>'<div class="summaryRow">'+name+'<b>'+
       scores.filter(([i])=>boards[i].ids.length===+size).length+' / 150</b></div>').join('')+
-    '</div><p class="muted">Only your best score on each board counts. Progress is saved in this browser.</p>');
+    '</div><p class="muted">Your best points and stars for each board are saved separately in this browser.</p>');
 }
 function wordList() {
   const i=state.active,spent=mask(state.entries.map((w,j)=>j===i?'':w).join(''));
   const all=[...group(i).valid].sort();
   const free=all.filter(w=>!(spent&mask(w)));
-  popup(category(i)+' words',
-    '<p class="muted">Pick a word to replace this entry and mark the round as assisted. Grey words need letters spent elsewhere.</p>'+
+  popup(category(i)+' words',recordHelp('lists')+
+    '<p class="muted">Pick a word to replace your entry. Grey words need letters spent elsewhere.</p>'+
     '<input type="search" id="search" placeholder="Search '+all.length+' words" aria-label="Search words" autocomplete="off" spellcheck="false">'+
     '<div id="wordsList"></div><p id="listInfo" class="muted" role="status"></p>');
   function filter() {
@@ -252,7 +283,7 @@ function wordList() {
       $('listInfo').textContent='Already used '+conflicts.join(', ')+'.';return;
     }
     modal.close();
-    if(word!==state.entries[i]) {state.assisted=true;edit(i,word);}
+    if(word!==state.entries[i]) edit(i,word);
   };
   filter();
 }
@@ -269,12 +300,10 @@ function hint() {
   const i=choices.includes(active)?active:choices[0];
   const word=answer[i];
   const conflicts=changed.filter(j=>j!==i && (mask(entries[j])&mask(word)));
-  state.assisted=true;
-  save();
   const intro=needsSwap.length?
     (report.count===ids.length?'To save more letters, try replacing ':'To finish this board, try replacing ')+'<b>'+entries[i]+'</b>. ':
     '';
-  popup('Hint for '+category(i),'<p>'+intro+'Try a '+word.length+'-letter word starting with <b>'+word[0]+'</b>.</p>'+
+  popup('Hint for '+category(i),recordHelp('hints')+'<p>'+intro+'Try a '+word.length+'-letter word starting with <b>'+word[0]+'</b>.</p>'+
     '<div class="sample" id="clue"><b>'+word[0]+' '+Array(word.length-1).fill('_').join(' ')+'</b></div>'+
     '<div id="warning" class="muted"></div><div class="fields"><button class="btn" id="try">Try it</button>'+
     '<button class="btn green" id="reveal">Show word</button></div>');
@@ -294,21 +323,36 @@ function celebrate() {
   setTimeout(()=>$('sprinkles').replaceChildren(),2000);
 }
 function finish() {
+  if(state.ended || report.count!==board().ids.length) return;
+  timer.set(false);
   const prev=state.best[state.index];
-  state.best[state.index]={left:Math.max(prev?.left||0,report.left),solo:!!prev?.solo||!state.assisted};
+  state.best[state.index]={left:Math.max(prev?.left||0,report.left),stars:Math.max(prev?.stars||0,starsFor(state))};
   state.ended=true;
   draw();results();celebrate();tone([523,659,784,1047],.3);
 }
 function results() {
   const {target,ids}=board(),score=report.left;
   const perfect=score===target;
+  const n=starsFor(state),time=timeText(timer.read());
+  const mode=levels[ids.length]+' · Board '+(state.index%150+1);
+  const helpCounts=[counted(state.hints,'hint'),counted(state.lists,'word list view')].join(' · ');
+  const assists=state.legacyHelp?'Earlier help used · '+helpCounts+' since update':helpCounts;
   const table=words=>words.map((w,i)=>'<div class="summaryRow"><span>'+category(i)+'</span><b>'+w+'</b></div>').join('');
-  popup(perfect?'Perfect score!':'Board complete!',
-    '<p>You saved <b>'+score+' of 26 letters</b>. '+(perfect?'That’s the most you can save.':'The maximum is '+target+'.')+'</p>'+
+  popup(perfect&&n===3?'Perfect score!':'Board complete!',
+    '<div class="resultTop"><div class="resultLine">'+stars(n)+'<b>'+(n===3?'Solved unaided':'Solved with help')+'</b></div>'+
+    '<p class="muted">'+mode+'</p>'+
+    '<div class="resultLine totals"><b>'+score+'/'+target+' points</b><span>'+icon('clock')+time+'</span></div>'+
+    '<p class="muted">'+assists+'</p></div>'+
     '<div class="sample" id="summary">'+table(state.entries)+'</div>'+
-    '<p class="muted">'+levels[ids.length]+' · Board '+(state.index%150+1)+' · '+(state.assisted?'Assisted':'Solved unaided')+'</p>'+
-    (perfect?'':'<button id="best" class="btn">Show best solution</button>')+
+    (perfect?'':'<button id="best" class="solutionLink">Show best solution</button>')+
+    '<button id="share" class="btn">'+shareIcon+'Share result</button>'+
+    '<div id="shareStatus" role="status" class="muted"></div>'+
     '<div class="fields"><button id="retry" class="btn">Try again</button><button id="next" class="btn green">Next board</button></div>');
+  $('share').onclick=()=>shareResult('Alphabet Economy',[
+    mode+' · '+ids.length+'/'+ids.length+' words',
+    '⭐'.repeat(n)+'☆'.repeat(3-n)+' · '+score+'/'+target+' points · '+time,
+    assists
+  ],$('shareStatus'));
   if(!perfect) {
     const best=solve(dict,ids);
     let showing=false;
@@ -378,6 +422,7 @@ try {
   dict=dictionary(words);
   for(const g of Object.values(dict)) g.max=Math.max(...[...g.valid].map(w=>w.length));
   boards=data;
+  timer.watch(save);
   restore();bind();soundIcon();draw();
   $('loading').hidden=true;
   $('board').hidden=false;

@@ -110,3 +110,8 @@ export function suggest(dict,ids,words,active){
  }
  return null;
 }
+
+// A completed board always earns at least one star. Points are scored separately.
+export function starsFor({hints=0,lists=0,legacyHelp=false}) {
+ return Math.max(1,3-hints-lists-Number(legacyHelp));
+}

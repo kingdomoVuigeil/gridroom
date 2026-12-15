@@ -1,7 +1,7 @@
 // Run with Node.js 24 or newer. No packages or server required.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { alphabet, names, mask, normalize, dictionary, evaluate, remaining, solve, suggest } from './engine.js';
+import { alphabet, names, mask, normalize, dictionary, evaluate, remaining, solve, suggest, starsFor } from './engine.js';
 
 const read = async file => JSON.parse(await readFile(new URL(file, import.meta.url), 'utf8'));
 const [words, boards] = await Promise.all([read('./words.json'), read('./boards.json')]);
@@ -125,5 +125,12 @@ for (const { ids, target } of boards) {
 }
 assert.deepEqual(sizes, { 4: 150, 5: 150, 6: 150 });
 assert.equal(covered.size, Object.keys(names).length);
+for (const hints of [0,1,2,4,10]) {
+  for (const lists of [0,1,2,4,10]) {
+    const expected = hints+lists===0 ? 3 : hints+lists===1 ? 2 : 1;
+    assert.equal(starsFor({hints,lists}),expected);
+    assert.ok(starsFor({hints,lists,legacyHelp:true}) < 3);
+  }
+}
 console.log('PASS:', unique.size, 'unique boards and optimal targets,', covered.size,
-  'categories,', entries, 'entries,', rows, 'fixed-word and hint checks.');
+  'categories,', entries, 'entries,', rows, 'fixed-word and hint checks, star ratings.');

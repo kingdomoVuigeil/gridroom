@@ -1,10 +1,12 @@
 import {createRound, pool, clean, points, grade} from './engine.js';
+import {PlayTimer, timeText, counted, shareIcon, shareResult} from '../puzzle-ui/results.js';
 
 const $ = id => document.getElementById(id);
 const names = {en:'English',de:'German',hu:'Hungarian'};
 const modes = {all:'Mixed',trio:'All three together','en-de':'English + German','en-hu':'English + Hungarian','de-hu':'German + Hungarian'};
 const levels = {all:'Mixed',standard:'Standard',challenge:'Challenge'};
 const key = 'language-hacker.game.v1';
+const timer = new PlayTimer();
 const icon = name => '<svg aria-hidden="true"><use href="#'+name+'"/></svg>';
 const flags = {
  en:'<rect width="30" height="20" fill="#243f8d"/><path d="M0 0 30 20M0 20 30 0" stroke="#fff" stroke-width="5"/><path d="M0 0 30 20M0 20 30 0" stroke="#d42840" stroke-width="2"/><path d="M15 0V20M0 10H30" stroke="#fff" stroke-width="8"/><path d="M15 0V20M0 10H30" stroke="#d42840" stroke-width="4"/>',
@@ -20,6 +22,7 @@ const result=()=>state.results[state.position];
 const total=()=>state.results.reduce((n,r)=>n+r.score,0);
 const completed=()=>state.position===round.length;
 function save(){
+ state.elapsedMs=timer.read();
  try{localStorage.setItem(key,JSON.stringify(state));unpersisted=false}catch{unpersisted=true}
 }
 function tone(type){
@@ -46,6 +49,7 @@ function updateSound(){
 function start(config,first=false){
  round=createRound(bank,config,state.history,first);
  Object.assign(state,{config,ids:round.map(x=>x.number),position:0,results:[],...blank()});
+ timer.load(0);
  save();draw();
 }
 function load(){
@@ -60,6 +64,7 @@ function load(){
      !round.every(Boolean)||!Number.isInteger(state.position)||state.position<0||state.position>10||
      ![state.position,state.position+1].includes(state.results.length)||state.results.length>10||
      !Array.isArray(state.history)||!Array.isArray(state.guesses)||!Array.isArray(state.solved)||!state.stats)throw Error();
+  timer.load(state.elapsedMs,!completed()&&!result());
   draw();
  }catch{state=initial();start(state.config,true)}
  updateSound();$('loading').hidden=true;
@@ -99,6 +104,7 @@ function draw(){
 function feedback(text,style=''){
  $('feedback').textContent=text;$('feedback').className=style;
 }
+function filled(){return state.input.length===current().answer.length}
 function paint(animate=false){
  const p=current(),r=result(),done=!!r;
  const draft=r?p.answer:state.input;
@@ -113,6 +119,10 @@ function paint(animate=false){
  const spelled=[...p.answer].map((_,i)=>draft[i]||'blank').join(' ');
  $('letters').setAttribute('aria-label',(done?'Answer':'Your answer')+', '+p.answer.length+' letters. '+spelled+(marks.length?'. '+marks.join(', '):''));
  $('controls').classList.toggle('done',done);$('keyboard').hidden=done;$('after').hidden=!done;
+ const action=$('skip'),full=!done&&filled();
+ action.classList.toggle('submit',full);
+ action.innerHTML=full?'Enter'+icon('check'):'Skip'+icon('skipIcon');
+ action.title=full?(state.preview?'Clear this guess and try again':'Check this answer'):'Show the answer and skip this word';
  $('hint').disabled=state.hints>=p.answer.length-1;
  if(done){
   feedback(r.kind==='won'?'Correct!  +'+r.score+' points':(r.kind==='skipped'?'Skipped. ':'Out of tries. ')+'The word was '+p.answer+'.',r.kind);
@@ -157,6 +167,7 @@ function celebrate(){
 }
 function finish(kind){
  if(result())return;
+ timer.set(false);
  const score=kind==='won'?points(state.guesses.length,state.hints):0;
  const num=current().number;
  state.results.push({kind,score,hints:state.hints,errors:state.guesses.length});
@@ -173,7 +184,8 @@ function finish(kind){
 }
 function next(){
  if(!result())return;
- state.position++;Object.assign(state,blank());save();draw();
+ state.position++;Object.assign(state,blank());
+ timer.set(!completed());save();draw();
  window.scrollTo(0,0);
 }
 function submit(){
@@ -228,7 +240,7 @@ function setup(){
 function help(){
  modal('How to play','<p>Each card gives a meaning in a different language. Find one word spelled the same way in every language shown.</p>'+
  '<p class="sample">A written message in English and a school grade in German share the spelling <b>NOTE</b>.</p>'+
- '<p>Type or tap the letters, then press <b>Enter</b>. Accents count. You have three guesses per word. Start typing after a miss to try again, or use backspace to edit.</p>'+
+ '<p>Type or tap the letters. Once every tile is full, <b>Skip</b> becomes <b>Enter</b>. Accents count. You have three guesses per word. Start typing after a miss to try again, or use backspace to edit.</p>'+
  '<div class="legend"><div><i class="swatch"></i>Right letter, right place</div><div><i class="swatch present"></i>Right letter, wrong place</div><div><i class="swatch absent"></i>No matching letter left</div></div>'+
  '<p>Each word starts at 100 points. A miss costs 20. A hint locks the next letter from the left for 25 points. A correct answer always earns at least 10. Skipping reveals the answer for zero points.</p>'+
  '<p class="muted">Use the sliders to choose your languages and difficulty. Some answers are plurals, verb forms or regional terms.</p><button class="btn primary" id="ok">Got it</button>');
@@ -240,23 +252,39 @@ function stats(){
 }
 function summary(){
  const count=state.results.filter(x=>x.kind==='won').length;
+ const sum=field=>state.results.reduce((n,r)=>n+(Number.isSafeInteger(r[field])?r[field]:0),0);
+ const hints=counted(sum('hints'),'hint');
+ const misses=counted(sum('errors'),'wrong guess','wrong guesses');
+ const skips=counted(state.results.filter(x=>x.kind==='skipped').length,'skip');
+ const time=timeText(timer.read());
+ const gameMode=(state.config.languages==='all'?'Mixed languages':modes[state.config.languages])+
+   ' · '+(state.config.difficulty==='all'?'Mixed difficulty':levels[state.config.difficulty]);
  const review=state.results.map((r,j)=>{
   let p=round[j];
   return '<details><summary><b>'+p.answer+'</b><span class="points '+(r.score?'':'missed')+'">'+(r.score?'+'+r.score+' pts':r.kind==='lost'?'Missed':'Skipped')+'</span></summary>'+
     Object.entries(p.clues).map(([l,s])=>'<p><b>'+names[l]+'</b>'+s+'</p>').join('')+'</details>'
  }).join('');
- $('summary').innerHTML='<svg class="statIcon"><use href="#star"/></svg><h1>'+(total()===1000?'Perfect round!':'Round complete')+'</h1><p>'+count+' of 10 solved · <b>'+total()+' points</b></p><div class="summaryActions"><button id="again" class="btn primary">Play again</button><button id="share" class="btn">'+icon('copy')+'Copy result</button></div><p class="muted" id="shareStatus" role="status"></p><div class="review">'+review+'</div>';
+ $('summary').innerHTML='<svg class="statIcon"><use href="#star"/></svg><h1>'+(total()===1000?'Perfect round!':'Round complete')+'</h1>'+
+   '<p class="muted">'+gameMode+'</p>'+
+   '<div class="roundStats"><div class="resultLine"><b>'+count+'/10 solved</b><b>'+total()+' points</b><span>'+icon('clock')+time+'</span></div>'+
+   '<p class="resultLine muted"><span>'+hints+'</span><span>'+misses+'</span><span>'+skips+'</span></p></div>'+
+   '<div class="summaryActions"><button id="again" class="btn primary">Play again</button><button id="share" class="btn">'+shareIcon+'Share result</button></div>'+
+   '<div class="muted" id="shareStatus" role="status"></div><div class="review">'+review+'</div>';
  $('again').onclick=()=>{start(state.config);window.scrollTo(0,0)};
- $('share').onclick=async()=>{
-  const msg=['Language Hacker · '+modes[state.config.languages]+' · '+levels[state.config.difficulty],count+'/10 · '+total()+' pts',state.results.map(r=>r.score===100?'🟩':r.score?'🟨':'⬜').join(''),location.href.split('?')[0].split('#')[0]].join('\n');
-  try{await navigator.clipboard.writeText(msg);$('shareStatus').textContent='Copied to clipboard.'}
-  catch{$('shareStatus').textContent=msg;$('shareStatus').style.whiteSpace='pre-line'}
- };
+ $('share').onclick=()=>shareResult('Language Hacker',[
+   gameMode,count+'/10 solved · '+total()+'/1000 points · '+time,
+   [hints,misses,skips].join(' · '),
+   state.results.map(r=>r.score===100?'🟩':r.score?'🟨':'⬜').join('')
+ ],$('shareStatus'));
 }
 $('keyboard').onclick=e=>{const b=e.target.closest('button');if(b){b.blur();play(b.dataset.key)}};
 $('advance').onclick=next;
 $('hint').onclick=()=>{$('hint').blur();reveal()};
-$('skip').onclick=()=>finish('skipped');
+$('skip').onclick=()=>{
+ $('skip').blur();
+ if(result()||completed())return;
+ if(filled())play('Enter');else finish('skipped');
+};
 $('closeButton').onclick=close;
 $('modal').onclick=e=>{if(e.target===$('modal'))close()};
 $('modal').onclose=()=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur()};
@@ -288,4 +316,5 @@ async function boot(){
   console.error(err);
  }
 }
+timer.watch(()=>{if(state)save()});
 boot();
