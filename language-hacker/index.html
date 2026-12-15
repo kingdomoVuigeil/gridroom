@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#faf9f5">
+  <meta name="description" content="Match a word to its different meanings in English, German and Hungarian. Play a ten-word round of Language Hacker.">
+  <title>Language Hacker</title>
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="preload" href="./fonts/SpaceGrotesk_700Bold.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="./fonts/DMSans_700Bold.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="./game.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <svg aria-hidden="true" class="defs" xmlns="http://www.w3.org/2000/svg">
+   <defs>
+    <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8.5c2 2 2 5 0 7m3-10a9 9 0 0 1 0 13"/></symbol>
+    <symbol id="silent" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5"/></symbol>
+    <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.3"/><path d="M9.3 9.1C9.5 7.7 10.6 7 12.1 7c1.7 0 2.8 1 2.8 2.4 0 2.1-3 2.2-3 4.1M12 17h.01" stroke-width="2.4"/></symbol>
+    <symbol id="stats" viewBox="0 0 24 24"><rect x="3" y="12" width="4" height="8" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><rect x="17" y="8" width="4" height="12" rx="1"/></symbol>
+    <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="skipIcon" viewBox="0 0 24 24"><path d="m5 5 11 7-11 7zm14 0v14"/></symbol>
+    <symbol id="bulb" viewBox="0 0 24 24"><path d="M9 17c0-3.1-3.5-3.4-3.5-8a6.5 6.5 0 1 1 13 0c0 4.6-3.5 4.9-3.5 8z" fill="#ffdb72"/><path d="M10 20h4m-3 2h2m-1-5v-6m-2-2 2 2 2-2"/></symbol>
+    <symbol id="erase" viewBox="0 0 24 24"><path d="M9 5h11.3c.9 0 1.7.7 1.7 1.7v10.6c0 1-.8 1.7-1.7 1.7H9c-.8 0-1.2-.3-1.7-.9L2 12l5.3-6.1C7.8 5.3 8.2 5 9 5Z"/><path d="m11 9.5 5 5m0-5-5 5"/></symbol>
+    <symbol id="star" viewBox="0 0 24 24"><path d="M11 3a1.1 1.1 0 0 1 2 0l2.5 5 5.5.8a1.1 1.1 0 0 1 .6 1.9l-4 3.9.9 5.5a1.1 1.1 0 0 1-1.6 1.1L12 18.6l-4.9 2.6a1.1 1.1 0 0 1-1.6-1.1l.9-5.5-4-3.9A1.1 1.1 0 0 1 3 8.8L8.5 8z" fill="#ffcd52"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 6" stroke-width="2.8"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H4v12h1"/></symbol>
+   </defs>
+  </svg>
+  <header>
+    <div class="top">
+      <div class="brand"><img src="./mark.svg" width="43" height="40" alt="">Language Hacker</div>
+      <nav aria-label="Game controls">
+        <button class="tool" id="soundButton" aria-label="Mute sounds" title="Mute sounds"><svg><use href="#sound"/></svg></button>
+        <button class="tool" id="statsButton" aria-label="Statistics" title="Statistics"><svg><use href="#stats"/></svg></button>
+        <button class="tool" id="helpButton" aria-label="How to play" title="How to play"><svg><use href="#help"/></svg></button>
+        <button class="btn menu" id="startButton" aria-label="New game" title="New game"><svg><use href="#sliders"/></svg><span>New game</span></button>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <div id="loading" role="status">Loading puzzles…</div>
+    <section id="game" aria-label="Word puzzle" hidden>
+      <div class="tracker">
+        <div class="wordcount">Word <b id="number">1</b><span> / 10</span></div>
+        <div id="progress" aria-label="Round progress"></div>
+        <div class="score"><svg aria-hidden="true"><use href="#star"/></svg><span id="score">0</span> pts</div>
+      </div>
+      <div class="question">
+        <h1>What’s the word?</h1>
+        <p id="prompt"></p>
+      </div>
+      <div id="cards" aria-live="polite" aria-atomic="true"></div>
+      <div id="controls">
+        <button id="hint" class="textAction" title="Reveal a letter for 25 points"><svg><use href="#bulb"/></svg>Hint</button>
+        <div id="letters" role="group" aria-label="Your answer"></div>
+        <button id="skip" class="textAction" title="Show the answer and skip this word">Skip<svg><use href="#skipIcon"/></svg></button>
+      </div>
+      <div id="feedback" aria-live="polite" role="status"></div>
+      <div id="keyboard" aria-label="On-screen keyboard"></div>
+      <div id="after" hidden>
+        <p id="recap"></p>
+        <button id="advance" class="btn primary">Next word</button>
+      </div>
+    </section>
+    <section id="summary" hidden aria-label="Round results"></section>
+    <noscript>Enable JavaScript to play Language Hacker.</noscript>
+  </main>
+  <dialog id="modal" aria-labelledby="modalHeading">
+    <div class="dialogBody">
+     <button id="closeButton" class="tool" aria-label="Close"><svg><use href="#close"/></svg></button>
+     <h2 id="modalHeading"></h2>
+     <div id="modalContent"></div>
+    </div>
+  </dialog>
+  <div id="celebrate" aria-hidden="true"></div>
+</body>
+</html>
