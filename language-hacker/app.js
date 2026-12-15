@@ -1,20 +1,41 @@
-import {createRound, pool, clean, points, grade} from './engine.js';
-import {PlayTimer, timeText, counted, shareIcon, shareResult} from '../puzzle-ui/results.js';
+import {
+  createRound, pool, clean, points, grade, languages, classic, levels, buildBank, dataFiles,
+  preferredCode, initialPair, upgradeConfig, validConfig, accentKeys
+} from './engine.js?v=3';
+import {flag, labelFor, question, prompt, triplePrompt} from './languages.js?v=3';
+import {landmark} from './landmarks.js?v=3';
+import {PlayTimer, timeText, counted, shareIcon, shareTextResult} from '../puzzle-ui/results.js?v=2';
 
 const $ = id => document.getElementById(id);
-const names = {en:'English',de:'German',hu:'Hungarian'};
-const modes = {all:'Mixed',trio:'All three together','en-de':'English + German','en-hu':'English + Hungarian','de-hu':'German + Hungarian'};
-const levels = {all:'Mixed',standard:'Standard',challenge:'Challenge'};
+const preferred = preferredCode(navigator.languages || [navigator.language]);
+const classicModes = {all:'Mixed · EN / DE / HU',trio:'Trio · EN + DE + HU'};
+const modeName = ({languages:mode,primary})=>classicModes[mode]
+  ? classicModes[mode]+' · '+languages[primary]
+  : mode.split('-').map(code=>languages[code]).join(' → ');
+const paired = config=>!Object.hasOwn(classicModes,config.languages);
+const swapIcon = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg>';
 const key = 'language-hacker.game.v1';
 const timer = new PlayTimer();
 const icon = name => '<svg aria-hidden="true"><use href="#'+name+'"/></svg>';
-const flags = {
- en:'<rect width="30" height="20" fill="#243f8d"/><path d="M0 0 30 20M0 20 30 0" stroke="#fff" stroke-width="5"/><path d="M0 0 30 20M0 20 30 0" stroke="#d42840" stroke-width="2"/><path d="M15 0V20M0 10H30" stroke="#fff" stroke-width="8"/><path d="M15 0V20M0 10H30" stroke="#d42840" stroke-width="4"/>',
- de:'<path fill="#151423" d="M0 0h30v7H0z"/><path fill="#e52c34" d="M0 6.6h30v7H0z"/><path fill="#ffca30" d="M0 13.3h30V20H0z"/>',
- hu:'<path fill="#d12c46" d="M0 0h30v7H0z"/><path fill="white" d="M0 6.6h30v7H0z"/><path fill="#228558" d="M0 13.3h30V20H0z"/>'
-};
-let bank, state, round, context, unpersisted=false;
-const initial=()=>({sound:true,config:{languages:'all',difficulty:'all'},history:[],solved:[],
+let bank, state, round, context, accents='', unpersisted=false;
+function useRound(config,words) {
+ state.config=config;
+ round=words;
+ accents=accentKeys(pool(bank,config));
+}
+function restoreWords(config) {
+ const byId=new Map(pool(bank,config).map(p=>[p.number,p]));
+ return state.ids.map(id=>byId.get(id));
+}
+function swapPair(){
+ const [first,second]=state.config.languages.split('-');
+ if(!second)return;
+ const config={...state.config,primary:second,languages:second+'-'+first};
+ useRound(config,restoreWords(config));
+ save();draw();
+}
+
+const initial=()=>({sound:true,config:initialPair(preferred),history:[],solved:[],
  stats:{played:0,wins:0,rounds:0,best:0,streak:0,longest:0}});
 const blank=()=>({input:'',guesses:[],hints:0,preview:false});
 const current=()=>round[state.position];
@@ -47,17 +68,18 @@ function updateSound(){
  b.title=state.sound?'Mute sounds':'Enable sounds';b.setAttribute('aria-label',b.title);
 }
 function start(config,first=false){
- round=createRound(bank,config,state.history,first);
- Object.assign(state,{config,ids:round.map(x=>x.number),position:0,results:[],...blank()});
+ useRound(config,createRound(bank,config,state.history,first));
+ Object.assign(state,{ids:round.map(x=>x.number),position:0,results:[],...blank()});
  timer.load(0);
  save();draw();
 }
 function load(){
  try{
   state=JSON.parse(localStorage.getItem(key));
-  if(!state||!Array.isArray(state.ids)||state.ids.length!==10||!(state.config.languages in modes)||!(state.config.difficulty in levels))throw Error();
-  const candidates=pool(bank,state.config);
-  round=state.ids.map(id=>candidates.find(x=>x.number===id));
+  if(!state||!Array.isArray(state.ids)||state.ids.length!==10)throw Error();
+  const config=upgradeConfig(state.config,preferred);
+  if(!validConfig(config))throw Error();
+  useRound(config,restoreWords(config));
   const numeric=v=>Number.isSafeInteger(v)&&v>=0;
   if(!Array.isArray(state.results)||!state.results.every(r=>['won','lost','skipped'].includes(r?.kind)&&numeric(r.score))||
      !Object.values(state.stats).every(numeric)||!numeric(state.hints)||clean(state.input)!==state.input||
@@ -65,6 +87,7 @@ function load(){
      ![state.position,state.position+1].includes(state.results.length)||state.results.length>10||
      !Array.isArray(state.history)||!Array.isArray(state.guesses)||!Array.isArray(state.solved)||!state.stats)throw Error();
   timer.load(state.elapsedMs,!completed()&&!result());
+  save();
   draw();
  }catch{state=initial();start(state.config,true)}
  updateSound();$('loading').hidden=true;
@@ -76,11 +99,19 @@ function makeKey(k,cls='',label=k){
 function keyboard(){
  const row=s=>[...s].map(k=>makeKey(k)).join('');
  $('keyboard').innerHTML='<div class="row">'+row('QWERTYUIOP')+'</div><div class="row">'+row('ASDFGHJKL')+'</div><div class="row">'+makeKey('Enter','big enter')+row('ZXCVBNM')+makeKey('Backspace','big')+'</div>'+
- (current().clues.hu&&current().clues.de&&!current().clues.en?'<div class="row" id="accents">'+row('ÖÜ')+'</div>':'');
+ (accents?'<div class="row" id="accents">'+row(accents)+'</div>':'');
 }
-function card(code,text){
- const long=text.length>25?' long':'';
- return '<article class="card '+code+long+'"><div class="lang"><svg class="flag" aria-hidden="true" viewBox="0 0 30 20" preserveAspectRatio="none">'+flags[code]+'</svg>'+names[code]+'</div><p class="clue">'+text+'</p><img alt="" class="art" src="./art/'+code+'.svg" width="158" height="90"></article>';
+function card(code,text,index) {
+ const {primary}=state.config;
+ const label=labelFor(primary,code);
+ const other=Object.keys(current().clues)[1-index];
+ const honey=other==='en' || (index===1 && other!=='de');
+ const tag=classic.includes(code)?code:(honey?'honey':'iris');
+ const art=classic.includes(code)?'<img alt="" class="art" src="./art/'+code+'.svg" width="158" height="90">':landmark(code);
+ return '<article class="card '+tag+(text.length>25?' long':'')+'" lang="'+primary+'">'+
+   '<button type="button" class="lang" data-language="'+code+'" aria-label="Change languages · '+label+'">'+
+   flag(code)+label+'<svg class="down" aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></button>'+
+   '<p class="clue">'+text+'</p>'+art+'</article>';
 }
 function track(){
  $('number').textContent=state.position+1;
@@ -93,9 +124,13 @@ function draw(){
  if(completed()){summary();return}
  const p=current(),entries=Object.entries(p.clues);
  track();
- $('prompt').textContent=entries.length===3?'Find the spelling that fits all three clues.':'Find the spelling that fits both clues.';
+ const {primary}=state.config;
+ $('question').lang=primary;
+ $('heading').textContent=question[primary];
+ $('prompt').textContent=entries.length===3?triplePrompt[primary]:prompt[primary];
  $('cards').className=entries.length===2?'pair':'';
- $('cards').innerHTML=entries.map(pair=>card(...pair)).join('');
+ $('cards').innerHTML=entries.map(([code,text],i)=>card(code,text,i)).join('')+
+   (paired(state.config)?'<button id="swapPair" aria-label="Swap languages" title="Swap languages">'+swapIcon+'</button>':'');
  $('controls').className=p.answer.length>=6?'wide':'';
  $('letters').style.setProperty('--n',p.answer.length);
  keyboard();
@@ -126,10 +161,7 @@ function paint(animate=false){
  $('hint').disabled=state.hints>=p.answer.length-1;
  if(done){
   feedback(r.kind==='won'?'Correct!  +'+r.score+' points':(r.kind==='skipped'?'Skipped. ':'Out of tries. ')+'The word was '+p.answer+'.',r.kind);
-  const original=bank.find(x=>x.number===p.number);
-  const bonus=Object.keys(original.clues).find(l=>!p.clues[l]);
-  $('recap').textContent=bonus?'In '+names[bonus]+', '+p.answer+' also means “'+original.clues[bonus]+'”.':
-    r.kind==='won'?(state.stats.streak>1?state.stats.streak+' words in a row!':'You matched every clue.'):'';
+  $('recap').textContent=r.kind==='won'?(state.stats.streak>1?state.stats.streak+' words in a row!':'You matched every clue.'):'';
   $('recap').hidden=!$('recap').textContent;
   $('advance').textContent=state.position===9?'See results':'Next word';
   return;
@@ -223,31 +255,68 @@ function modal(title,content){
  $('modal').showModal();$('modal').scrollTop=0;
 }
 function close(){if($('modal').open)$('modal').close()}
-function setup(){
+function setup(focusCode) {
  const config={...state.config};
- const opts=(group,values)=>Object.entries(values).map(([v,label])=>'<button class="option" data-group="'+group+'" data-value="'+v+'" aria-pressed="'+(config[group]===v)+'">'+label+'</button>').join('');
- modal('New game','<fieldset><legend>Languages</legend><div class="options">'+opts('languages',modes)+'</div></fieldset><fieldset><legend>Difficulty</legend><div class="options">'+opts('difficulty',levels)+'</div></fieldset><p id="poolInfo"></p>'+
-   (!completed()&&state.results.length<10&&(state.results.length||state.input||state.guesses.length)?'<p class="muted">Starting a game replaces this round. Your statistics stay saved.</p>':'')+'<button id="start" class="btn primary">Start round</button>');
- function info(){$('poolInfo').textContent='10 words per round · '+pool(bank,config).length+' words available'}
- info();
- document.querySelectorAll('.option').forEach(b=>b.onclick=()=>{
-  const {group,value}=b.dataset;config[group]=value;
-  document.querySelectorAll('[data-group="'+group+'"]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
-  info();
- });
+ let first=config.primary;
+ let second=paired(config)?config.languages.split('-')[1]:config.languages;
+ const options=(choices,selected)=>Object.entries(choices).map(([v,name])=>
+   '<option value="'+v+'"'+(v===selected?' selected':'')+'>'+name+'</option>').join('');
+ const pick=(id,label)=>'<div class="languageField"><label for="'+id+'">'+label+'</label><span class="selectWrap"><span id="'+id+'Flag"></span>'+
+   '<select id="'+id+'"></select></span></div>';
+ const difficulty=Object.entries(levels).map(([v,label])=>'<button class="option" data-level="'+v+'" aria-pressed="'+(config.difficulty===v)+'">'+label+'</button>').join('');
+ modal('New game','<div class="languagePick">'+pick('primary','Primary language')+
+   '<button id="swapChoice" aria-label="Swap selection" title="Swap selection">'+swapIcon+'</button>'+
+   pick('secondary','Second language')+'</div><p class="languageNote" id="languageNote"></p>'+
+   '<fieldset><legend>Difficulty</legend><div class="options">'+difficulty+'</div></fieldset><p id="poolInfo" role="status"></p>'+
+   (!completed()&&state.results.length<10&&(state.results.length||state.input||state.guesses.length||state.hints)?'<p class="muted">A new round replaces this one.</p>':'')+
+   '<button id="start" class="btn primary">Start round</button>');
+ function info(){
+   const size=pool(bank,config).length;
+   $('poolInfo').textContent='10 per round · '+size+' words available';
+   $('start').disabled=size<10;
+ }
+ function update(){
+   const choices={...languages};
+   delete choices[first];
+   if(classic.includes(first))Object.assign(choices,classicModes);
+   if(!choices[second])second=first==='en'?'de':'en';
+   config.primary=first;
+   config.languages=classicModes[second]?second:first+'-'+second;
+   $('primary').innerHTML=options(languages,first);
+   $('secondary').innerHTML=options(choices,second);
+   $('primaryFlag').innerHTML=flag(first);
+   $('secondaryFlag').innerHTML=classicModes[second]?'':flag(second);
+   $('secondary').classList.toggle('legacy',!!classicModes[second]);
+   $('swapChoice').disabled=!!classicModes[second];
+   $('languageNote').innerHTML='All clues in <b>'+languages[first]+'</b>.';
+   info();
+ }
+ $('primary').onchange=e=>{
+   if(e.target.value===second)second=first;
+   first=e.target.value;update();
+ };
+ $('secondary').onchange=e=>{second=e.target.value;update()};
+ $('swapChoice').onclick=()=>{[first,second]=[second,first];update()};
+ for(const b of document.querySelectorAll('[data-level]'))b.onclick=()=>{
+   config.difficulty=b.dataset.level;
+   document.querySelectorAll('[data-level]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+   info();
+ };
+ update();
+ if(focusCode)$(focusCode===first?'primary':'secondary').focus({preventScroll:true});
  $('start').onclick=()=>{close();start(config);window.scrollTo(0,0)};
 }
 function help(){
  modal('How to play','<p>Each card gives a meaning in a different language. Find one word spelled the same way in every language shown.</p>'+
- '<p class="sample">A written message in English and a school grade in German share the spelling <b>NOTE</b>.</p>'+
+ '<p class="sample">Choose a <b>primary language</b> for all definitions. Each flag shows which language that meaning belongs to. Tap the arrows between the cards to switch languages without losing your guess.</p>'+
  '<p>Type or tap the letters. Once every tile is full, <b>Skip</b> becomes <b>Enter</b>. Accents count. You have three guesses per word. Start typing after a miss to try again, or use backspace to edit.</p>'+
  '<div class="legend"><div><i class="swatch"></i>Right letter, right place</div><div><i class="swatch present"></i>Right letter, wrong place</div><div><i class="swatch absent"></i>No matching letter left</div></div>'+
  '<p>Each word starts at 100 points. A miss costs 20. A hint locks the next letter from the left for 25 points. A correct answer always earns at least 10. Skipping reveals the answer for zero points.</p>'+
- '<p class="muted">Use the sliders to choose your languages and difficulty. Some answers are plurals, verb forms or regional terms.</p><button class="btn primary" id="ok">Got it</button>');
+ '<p class="muted">Tap a flag or New game to choose a pair and difficulty. Some answers are plurals, verb forms, names or regional terms. Mixed and Trio use the original English, German and Hungarian set.</p><button class="btn primary" id="ok">Got it</button>');
  $('ok').onclick=close;
 }
 function stats(){
- const s=state.stats,metrics=[['Words solved',state.solved.length+' / 500'],['Best round',s.best+' pts'],['Rounds finished',s.rounds],['Success rate',s.played?Math.round(s.wins*100/s.played)+'%':'–'],['Current streak',s.streak],['Best streak',s.longest]];
+ const s=state.stats,metrics=[['Puzzles solved',state.solved.length+' / '+bank.length],['Best round',s.best+' pts'],['Rounds finished',s.rounds],['Success rate',s.played?Math.round(s.wins*100/s.played)+'%':'–'],['Current streak',s.streak],['Best streak',s.longest]];
  modal('Statistics','<div class="statgrid">'+metrics.map(([a,v])=>'<p><b>'+v+'</b>'+a+'</p>').join('')+'</div><p class="muted">'+(unpersisted?'This browser is blocking saves. Progress lasts until you close or reload the page.':'Your progress is saved in this browser. Skipped words count as misses.')+'</p>');
 }
 function summary(){
@@ -257,12 +326,12 @@ function summary(){
  const misses=counted(sum('errors'),'wrong guess','wrong guesses');
  const skips=counted(state.results.filter(x=>x.kind==='skipped').length,'skip');
  const time=timeText(timer.read());
- const gameMode=(state.config.languages==='all'?'Mixed languages':modes[state.config.languages])+
+ const gameMode=modeName(state.config)+
    ' · '+(state.config.difficulty==='all'?'Mixed difficulty':levels[state.config.difficulty]);
  const review=state.results.map((r,j)=>{
   let p=round[j];
   return '<details><summary><b>'+p.answer+'</b><span class="points '+(r.score?'':'missed')+'">'+(r.score?'+'+r.score+' pts':r.kind==='lost'?'Missed':'Skipped')+'</span></summary>'+
-    Object.entries(p.clues).map(([l,s])=>'<p><b>'+names[l]+'</b>'+s+'</p>').join('')+'</details>'
+    Object.entries(p.clues).map(([l,s])=>'<p lang="'+state.config.primary+'"><b>'+labelFor(state.config.primary,l)+'</b><span>'+s+'</span></p>').join('')+'</details>'
  }).join('');
  $('summary').innerHTML='<svg class="statIcon"><use href="#star"/></svg><h1>'+(total()===1000?'Perfect round!':'Round complete')+'</h1>'+
    '<p class="muted">'+gameMode+'</p>'+
@@ -271,12 +340,17 @@ function summary(){
    '<div class="summaryActions"><button id="again" class="btn primary">Play again</button><button id="share" class="btn">'+shareIcon+'Share result</button></div>'+
    '<div class="muted" id="shareStatus" role="status"></div><div class="review">'+review+'</div>';
  $('again').onclick=()=>{start(state.config);window.scrollTo(0,0)};
- $('share').onclick=()=>shareResult('Language Hacker',[
+ $('share').onclick=()=>shareTextResult('Language Hacker',[
    gameMode,count+'/10 solved · '+total()+'/1000 points · '+time,
    [hints,misses,skips].join(' · '),
    state.results.map(r=>r.score===100?'🟩':r.score?'🟨':'⬜').join('')
  ],$('shareStatus'));
 }
+$('cards').onclick=e=>{
+ const b=e.target.closest('button');
+ if(!b)return;
+ if(b.id==='swapPair')swapPair();else setup(b.dataset.language);
+};
 $('keyboard').onclick=e=>{const b=e.target.closest('button');if(b){b.blur();play(b.dataset.key)}};
 $('advance').onclick=next;
 $('hint').onclick=()=>{$('hint').blur();reveal()};
@@ -306,10 +380,13 @@ window.addEventListener('keydown',e=>{
 });
 async function boot(){
  try{
-  const response=await fetch('./puzzles.json');
-  if(!response.ok)throw Error('Missing puzzles');
-  const data=await response.json();if(data.length!==500)throw Error('Invalid puzzle bank');
-  bank=data;load()
+  const [original,translations,...packs]=await Promise.all(dataFiles.map(async file=>{
+    const response=await fetch(new URL('./'+file+'.json?v=3',import.meta.url));
+    if(!response.ok)throw Error('Missing puzzle data: '+file);
+    return response.json();
+  }));
+  bank=buildBank(original,translations,packs);
+  load();
  }catch(err){
   $('loading').innerHTML='Couldn’t load the puzzles.<br><button class="btn" id="retry">Try again</button>';
   $('retry').onclick=boot;

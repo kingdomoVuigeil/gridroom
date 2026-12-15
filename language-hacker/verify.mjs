@@ -1,18 +1,64 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { clean, grade, points, pool, createRound } from './engine.js';
+import {
+  clean, grade, points, pool, createRound, validConfig, upgradeConfig, initialPair,
+  preferredCode, classic, languages, levels, accentKeys, buildBank, dataFiles
+} from './engine.js';
+import {flag, labelFor, prompt, question} from './languages.js';
+import {landmark} from './landmarks.js';
 
-const bank = JSON.parse(readFileSync(new URL('./puzzles.json',import.meta.url), 'utf8'));
-for (const puzzle of bank) {
-  Object.freeze(puzzle.clues);
-  Object.freeze(puzzle);
+const read = file=>JSON.parse(readFileSync(new URL('./'+file+'.json',import.meta.url),'utf8'));
+const [original,translations,...packs]=dataFiles.map(read);
+const bank=buildBank(original,translations,packs);
+const codes=Object.keys(languages);
+assert.equal(codes.length,16);
+assert.equal(original.length,500);
+assert.equal(new Set(original.map(p=>p.answer)).size,500);
+assert.equal(new Set(bank.map(p=>p.number)).size,bank.length);
+assert.equal(preferredCode(['zh-CN','de-AT','hu']), 'de');
+assert.equal(preferredCode(['nn-NO']), 'no');
+assert.equal(preferredCode(['ja-JP']), 'en');
+assert.equal(validConfig({primary:'es',languages:'es-es',difficulty:'all'}),false);
+assert.equal(validConfig({primary:'pl',languages:'it-pl',difficulty:'all'}),false);
+assert.equal(validConfig({primary:'fr',languages:'trio',difficulty:'all'}),false);
+assert.equal(validConfig({primary:'es',languages:'es-xx',difficulty:'all'}),false);
+for (const mode of ['en-de','en-hu','de-hu','all','trio']) {
+  for (const primary of codes) {
+    const migrated=upgradeConfig({languages:mode,difficulty:'standard'},primary);
+    assert.ok(validConfig(migrated));
+    assert.deepEqual(upgradeConfig(migrated,'en'),migrated);
+    assert.deepEqual(pool(bank,migrated).map(p=>p.number),
+      original.filter(p=>p.difficulty==='standard' && (mode==='all'||(mode==='trio'?classic:mode.split('-')).every(c=>p.clues[c]))).map(p=>p.number));
+  }
+}
+// The meaning order follows the two languages. Choose both texts from the primary.
+const gift = primary=>pool(bank,initialPair(primary)).find(p=>p.answer==='GIFT').clues;
+assert.deepEqual(gift('de'),{de:'Schädlicher Stoff, etwa Arsen',en:'Geschenk'});
+assert.deepEqual(gift('en'),{en:'A present',de:'Poison'});
+assert.equal(createRound(bank,initialPair('de'),[],true)[0].answer,'GIFT');
+let clueCount=0;
+for (const p of bank) {
+  assert.match(p.answer,/^\p{Lu}{2,12}$/u);
+  assert.ok(p.codes.every(c=>codes.includes(c)));
+  assert.equal(new Set(p.codes).size,p.codes.length);
+  assert.ok(['standard','challenge'].includes(p.difficulty));
+  for (const primary of typeof p.number==='number'?classic:p.codes) {
+    const clues=p.texts[primary];
+    assert.equal(clues.length,p.codes.length,p.number);
+    assert.equal(new Set(clues).size,clues.length,p.number);
+    for(const text of clues) {
+      assert.ok(text && text.trim()===text && !/[<>]/.test(text),p.number+' '+text);
+      const words=text.toUpperCase().split(/[^\p{L}]+/u);
+      assert.ok(!words.includes(p.answer),'Answer in clue: '+p.number+' '+text);
+      clueCount++;
+    }
+    Object.freeze(clues);
+  }
+  Object.freeze(p.texts); Object.freeze(p.codes); Object.freeze(p);
 }
 Object.freeze(bank);
-assert.equal(bank.length, 500);
-assert.equal(new Set(bank.map(p => p.answer)).size, 500);
-assert.equal(new Set(bank.map(p => p.number)).size, 500);
 assert.equal(clean(' 0 tO!! LL\n'), 'TOLL');
-assert.equal(clean('öüo\u0308 u\u0308äÖÜáőűŰ-⚡'), 'ÖÜÖÜÖÜ');
+assert.equal(clean('öüo\u0308 u\u0308äÖÜáőűŰ-⚡'), 'ÖÜÖÜÄÖÜÁŐŰŰ');
 assert.equal(clean(undefined), '');
 assert.equal(points(), 100);
 assert.equal(points(0, 1), 75);
@@ -47,57 +93,74 @@ for (const {answer} of bank) {
     }
   }
 }
-const opener = createRound(bank,{languages:'all',difficulty:'all'},[],true);
-assert.deepEqual(opener.slice(0,3).map(p=>p.answer),['TOLL','NAP','GIFT']);
-assert(opener.every(p=>p.difficulty==='standard'));
-assert.equal(new Set(opener.map(p=>p.number)).size,10);
-assert.deepEqual(pool(bank,{}),bank);
-let rounds=0, configurations=0;
-for (const [languages,total] of Object.entries({all:500,'en-de':380,'en-hu':124,'de-hu':84,trio:44})) {
-  for (const difficulty of ['all','standard','challenge']) {
-    const config=Object.freeze({languages,difficulty});
-    const eligible=pool(bank,config);
-    assert.equal(eligible.length, difficulty==='all'?total:total/2);
-    const lookup=new Map(eligible.map(p=>[p.number,p]));
-    for (const p of eligible) {
-      const original=bank.find(i=>i.number===p.number);
-      assert.equal(p.answer,original.answer);
-      assert.equal(p.difficulty,original.difficulty);
-      if(difficulty!=='all')assert.equal(p.difficulty,difficulty);
-      const codes = languages === 'all' ? Object.keys(original.clues) : languages === 'trio' ? ['en','de','hu'] : languages.split('-');
-      assert.deepEqual(Object.keys(p.clues),codes);
-      for (const c of codes) assert.equal(p.clues[c],original.clues[c]);
-    }
-    const seen=[];
-    const cutoff=Math.ceil(eligible.length/10);
-    for (let i=0;i<cutoff*3+1;i++) {
-      const last=new Map(seen.map((id,j)=>[id,j]));
-      const fresh=eligible.filter(p=>!last.has(p.number));
-      const used=eligible.filter(p=>last.has(p.number)).sort((a,b)=>last.get(a.number)-last.get(b.number));
-      const batch=createRound(bank,config,Object.freeze([...seen]),i===0);
-      assert.equal(batch.length,10);
-      assert.equal(new Set(batch.map(p=>p.number)).size,10);
-      assert.equal(new Set(batch.map(p=>p.answer)).size,10);
-      for (const p of batch) assert.deepEqual(p,lookup.get(p.number));
-      const repeats=batch.filter(p=>last.has(p.number)).map(p=>p.number);
-      assert.deepEqual(new Set(repeats),new Set(used.slice(0,Math.max(0,10-fresh.length)).map(p=>p.number)));
-      if(languages==='all' && i<=1) {
-        assert(batch.filter(p=>'hu' in p.clues).length>=4);
-        assert(batch.some(p=>Object.keys(p.clues).length===3));
-        assert(batch.some(p=>!p.clues.en));
-        assert(batch.some(p=>!p.clues.de));
-        assert(batch.some(p=>!p.clues.hu));
+const byId=new Map(bank.map(p=>[p.number,p]));
+let runs=0, configurations=0, directions=0, minimum=Infinity;
+for (const primary of codes) {
+  assert.ok(validConfig(initialPair(primary)));
+  assert.ok(question[primary] && prompt[primary]);
+  assert.ok(flag(primary).startsWith('<svg') && !flag(primary).includes('undefined'));
+  if (!classic.includes(primary)) assert.ok(landmark(primary).endsWith('</svg>'));
+  const modes=codes.filter(code=>code!==primary).map(code=>primary+'-'+code);
+  if (classic.includes(primary)) modes.push('all','trio');
+  for (const mode of modes) {
+    const pair=mode.includes('-');
+    const config={primary,languages:mode,difficulty:'all'};
+    const all=pool(bank,config);
+    if(pair) {
+      const [a,b]=mode.split('-');
+      assert.ok(labelFor(a,b));
+      const reversed=pool(bank,{...config,primary:b,languages:b+'-'+a});
+      assert.deepEqual(reversed.map(p=>p.number),all.map(p=>p.number));
+      minimum=Math.min(minimum,all.length);
+      directions++;
+    } else assert.equal(all.length,mode==='all'?500:44);
+    const partition=new Set();
+    for (const difficulty of Object.keys(levels)) {
+      const options=Object.freeze({...config,difficulty});
+      const eligible=pool(bank,options);
+      assert.ok(eligible.length>=10,mode+' '+difficulty+' only '+eligible.length);
+      const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ'+accentKeys(eligible);
+      const lookup=new Map(eligible.map(p=>[p.number,p]));
+      assert.equal(new Set(eligible.map(p=>p.answer)).size,eligible.length);
+      for(const puzzle of eligible) {
+        const p=byId.get(puzzle.number);
+        if(difficulty!=='all') {
+          assert.equal(p.difficulty,difficulty);
+          assert.ok(!partition.has(p.number));
+          partition.add(p.number);
+        }
+        const wanted=pair?mode.split('-'):p.codes;
+        if(pair) assert.deepEqual(Object.keys(puzzle.clues),wanted);
+        assert.equal(Object.keys(puzzle.clues).length,wanted.length);
+        for(const code of wanted)assert.equal(puzzle.clues[code],p.texts[primary][p.codes.indexOf(code)]);
+        assert.ok([...puzzle.answer].every(c=>alphabet.includes(c)));
       }
-      seen.push(...batch.map(p=>p.number));
-      if(i+1===cutoff) {
-        assert.equal(new Set(seen.slice(0,eligible.length-10)).size,eligible.length-10);
-        assert.equal(new Set(seen).size,eligible.length);
+      const seen=[];
+      for(let i=0;i<Math.ceil(eligible.length/10)+2;i++){
+        const last=new Map(seen.map((id,j)=>[id,j]));
+        const fresh=eligible.filter(p=>!last.has(p.number));
+        const used=eligible.filter(p=>last.has(p.number)).sort((a,b)=>last.get(a.number)-last.get(b.number));
+        const batch=createRound(bank,options,Object.freeze([...seen]),i===0);
+        assert.equal(batch.length,10);
+        assert.equal(new Set(batch.map(p=>p.answer)).size,10);
+        for(const p of batch)assert.deepEqual(p,lookup.get(p.number));
+        const repeats=batch.filter(p=>last.has(p.number)).map(p=>p.number);
+        assert.deepEqual(new Set(repeats),new Set(used.slice(0,Math.max(0,10-fresh.length)).map(p=>p.number)));
+        if (mode==='all' && i<=1) {
+          assert(batch.filter(p=>'hu' in p.clues).length>=4);
+          assert(batch.some(p=>Object.keys(p.clues).length===3));
+        }
+        seen.push(...batch.map(p=>p.number));
+        runs++;
       }
-      rounds++;
+      assert.equal(new Set(seen).size,eligible.length);
+      configurations++;
     }
-    configurations++;
-    console.log(languages,difficulty,eligible.length,'eligible,',cutoff*3+1,'rounds OK');
+    assert.equal(partition.size,all.length);
   }
 }
-assert.deepEqual(createRound([],{}),[]);
-console.log('PASS:',configurations,'configurations,',rounds,'rounds, all 500 puzzles.');
+assert.equal(directions,240);
+assert.equal(configurations,738);
+assert.deepEqual(createRound([],initialPair('en')),[]);
+console.log('PASS',bank.length,'puzzles,',clueCount,'localized clues,',directions,'directions,',configurations,
+  'settings,',runs,'rounds, minimum',minimum,'puzzles per pair.');
