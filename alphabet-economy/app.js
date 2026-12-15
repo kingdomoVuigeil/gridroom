@@ -26,7 +26,7 @@ function save() {
   catch { /* The game can also run without persistent storage. */ }
 }
 function restore() {
-  state = {sound:true,best:{},seen:[0]};
+  state = {sound:true,layout:'abc',best:{},seen:[0]};
   reset(0);
   let old;
   try { old=JSON.parse(localStorage.getItem(storageKey)); } catch {}
@@ -37,6 +37,7 @@ function restore() {
     && mask(s.entries.join(''))>=0;
   if (!safe(old)) return;
   state.sound = old.sound!==false;
+  state.layout = old.layout==='qwerty'?'qwerty':'abc';
   state.index = old.index;
   state.active = old.active;
   state.entries = old.entries;
@@ -222,6 +223,7 @@ function help() {
     '<p>Fill every category from the same bank of 26 letters. Each letter can appear just once, even within a word.</p>'+
     '<p class="sample">If your animal is <b>CAT</b>, you can use <b>RED</b> for a colour. You can’t use <b>TAN</b> because you already spent T and A.</p>'+
     '<p>Tap a category, then type or tap the letter keys. A tick means the word fits. Press Enter to move on. Clear a word or use Backspace to get letters back.</p>'+
+    '<p>Use the keyboard button beside Letter bank to switch between <b>A–Z</b> and <b>QWERTY</b>.</p>'+
     '<p><b>Score one point per unused letter.</b> Finish when all words fit, or keep editing to raise your score.</p>'+
     '<p><b>Earn three stars</b> by completing the board without help. Opening Word list or Hint costs one star each time, even if you close it straight away. You always keep one star for finishing.</p>'+
     '<p class="muted">The game checks a curated English word list. Leave out spaces, accents and punctuation. Some common abbreviations count.</p>'+
@@ -365,10 +367,29 @@ function results() {
   $('retry').onclick=()=>{modal.close();reset(state.index);draw()};
   $('next').onclick=()=>newRound(ids.length);
 }
+function arrangeKeys() {
+  const qwerty=state.layout==='qwerty';
+  const order=qwerty?'QWERTYUIOPASDFGHJKLZXCVBNM':alphabet;
+  const next=qwerty?'A–Z':'QWERTY';
+  const keys=$('keys');
+  // Move the existing buttons, preserving spent letters, labels and the current draft.
+  keys.append(...[...order].map(c=>$('letter'+c)),$('erase'),$('enter'));
+  keys.dataset.layout=state.layout;
+  keys.setAttribute('aria-label',(qwerty?'QWERTY':'A–Z')+' keyboard');
+  $('layoutName').textContent=next;
+  $('layout').title='Switch to '+next+' keyboard';
+  $('layout').setAttribute('aria-label',$('layout').title);
+}
 function bind() {
   $('keys').innerHTML=[...alphabet].map(c=>'<button class="key" id="letter'+c+'" data-key="'+c+'">'+c+'</button>').join('')+
     '<button id="erase" class="key special" aria-label="Backspace" data-key="Backspace">'+icon('delete')+'</button>'+
     '<button id="enter" class="key special" data-key="Enter"></button>';
+  arrangeKeys();
+  $('layout').onclick=()=>{
+    state.layout=state.layout==='qwerty'?'abc':'qwerty';
+    arrangeKeys();
+    save();
+  };
   $('keys').onclick=e=>{
     const button=e.target.closest('button');
     if(button) press(button.dataset.key);

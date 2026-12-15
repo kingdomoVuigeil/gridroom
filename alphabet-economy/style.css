@@ -451,3 +451,54 @@ body:has(dialog[open]){overflow:hidden}
  #summary .summaryRow+.summaryRow{margin-top:3px}
  #summary.sample{padding-block:9px}
 }
+
+/* The layout button names the keyboard it will switch to. */
+.bankHead{gap:clamp(10px,1.3vw,18px)}
+.bankHead>div{display:block;flex:none}
+.mascot{position:relative;flex:1;align-self:stretch}
+.bankHead .mascot img{width:100%;height:100%;object-position:right center;bottom:0}
+#layout{
+ flex:none;min-width:106px;min-height:38px;gap:6px;padding:5px 10px;
+ background:#edfff6;border:1.5px solid #47745f;border-radius:11px;
+ box-shadow:0 2px #47745f;font:700 .88rem/1 var(--main);letter-spacing:.015em
+}
+#layout svg{width:21px;height:21px;stroke-width:1.8}
+:root[data-theme=dark] #layout{background:#243d36;color:var(--ink);border-color:#86b79e;box-shadow:0 2px var(--shadow)}
+@media(hover:hover){
+ #layout:hover{background:#fff;transform:translateY(-1px)}
+ :root[data-theme=dark] #layout:hover{background:#38554b}
+}
+#layout:active,:root[data-theme=dark] #layout:active{transform:translateY(2px);box-shadow:none}
+
+/* Two tracks per key allow the half-key inset on the home row. */
+#keys[data-layout=qwerty]{
+ display:grid;grid-template-columns:repeat(20,minmax(0,1fr));column-gap:5px;margin-inline:-8px
+}
+#keys[data-layout=qwerty] .key{
+ grid-column:span 2;min-width:0;height:calc(var(--height)*1.18);font-size:1.22rem;border-radius:9px
+}
+#keys[data-layout=qwerty] #letterA{grid-column:2 / span 2}
+#keys[data-layout=qwerty] #letterZ{grid-column:4 / span 2}
+#keys[data-layout=qwerty] .special{grid-column:span 10;font-size:1.04rem;height:var(--height)}
+#keys[data-layout=qwerty] #erase{grid-column:1 / span 10}
+#keys[data-layout=qwerty] #enter span{display:inline}
+@media(max-width:955px),(max-height:555px) and (orientation:landscape){
+ #layout{min-width:94px;min-height:35px;font-size:.81rem;padding:4px 7px;gap:5px}
+ #layout svg{width:18px;height:18px}
+ #keys[data-layout=qwerty]{column-gap:4px;margin-inline:-6px}
+ #keys[data-layout=qwerty] .key{font-size:1.05rem;border-radius:7px}
+}
+@media(max-width:760px),(max-height:555px) and (orientation:landscape){
+ .bankHead{gap:11px}
+ #keys[data-layout=qwerty] .key{height:calc(var(--height)*1.15)}
+ #keys[data-layout=qwerty] .special{font-size:.98rem;height:var(--height)}
+}
+@media(max-width:365px),(max-height:590px) and (max-width:605px){
+ .bankHead{gap:7px}
+ #layout{min-width:85px;min-height:32px;font-size:.77rem;gap:4px;padding-inline:5px}
+ #keys[data-layout=qwerty]{column-gap:3px}
+ #keys[data-layout=qwerty] .key{font-size:.96rem;border-radius:6px}
+}
+@media(max-height:590px) and (max-width:605px){
+ #keys[data-layout=qwerty] .key{height:var(--height)}
+}

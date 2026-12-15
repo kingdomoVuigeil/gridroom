@@ -8,6 +8,8 @@ There are 450 boards across 28 categories. Choose **New game** to switch between
 
 ## Controls
 
+Tap **QWERTY** beside the letter bank for a standard keyboard, or **A–Z** to switch back. The layout is saved in this browser. You can switch mid-word without spending a star or losing any letters.
+
 Select a category, then type or tap the letters. A tick means the entry is accepted. Enter moves to the next unfinished category or finishes the board. The up and down arrow keys switch categories. Backspace returns one letter to the bank. Clear returns the whole word. Undo or Ctrl/Cmd+Z reverses the last edit.
 
 The game accepts words in its built-in English lists, including some plurals, regional spellings and abbreviations. Use A to Z without spaces, accents or punctuation. **Word list** shows all accepted answers for the selected category and highlights those you can still afford. **Hint** suggests a move that leaves a path to a solution.

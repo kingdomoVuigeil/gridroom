@@ -10,8 +10,8 @@
  <link rel="preload" href="./fonts/Fraunces_700Bold.ttf" as="font" type="font/ttf" crossorigin>
  <script src="../puzzle-ui/theme.js"></script>
   <link rel="stylesheet" href="../puzzle-ui/results.css">
-  <link rel="stylesheet" href="./style.css?v=2">
- <script src="./app.js?v=2" type="module"></script>
+  <link rel="stylesheet" href="./style.css?v=3">
+ <script src="./app.js?v=3" type="module"></script>
 </head>
 <body>
  <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -64,9 +64,13 @@
    <section id="bank" aria-label="Letter bank">
     <div class="bankHead">
      <div><h2>Letter bank</h2><div class="balance"><svg aria-hidden="true"><use href="#i-coin"/></svg><strong id="remaining">26</strong><span id="unit">letters left</span></div></div>
-     <img src="./pig.svg" alt="" width="182" height="128">
+     <button id="layout" type="button">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="3"/><path d="M5.5 9h.1m3.1 0h.1m3.1 0h.1m3.1 0h.1m3.1 0h.1M7 12.2h.1m3.2 0h.1m3.2 0h.1m3.2 0h.1M8 15.5h8"/></svg>
+      <span id="layoutName">QWERTY</span>
+     </button>
+     <span class="mascot"><img src="./pig.svg" alt="" width="182" height="128"></span>
     </div>
-    <div id="keys"></div>
+    <div id="keys" role="group"></div>
    </section>
    <div id="message" aria-live="polite" role="status"></div>
   </div>
