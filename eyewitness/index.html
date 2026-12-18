@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="de" data-game="eyewitness" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#141b28">
+  <meta name="description" content="Folge den Blicken der Gäste und löse zwölf Kriminalfälle mit Spiegeln und Sichtlinien.">
+  <title>Eyewitness · Gridroom</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="preload" href="../alphabet-economy/fonts/Fraunces_700Bold.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="../puzzle-ui/mystery.css">
+  <script type="module">
+    import { start } from '../puzzle-ui/mystery.js';
+    import * as game from './cases.js';
+    
+    start(game);
+  </script>
+</head>
+<body>
+  <header>
+    <div class="wrap mast">
+      <h1><img alt="" src="mark.svg">Eyewitness</h1>
+      <nav>
+        <button id="cases"></button>
+        <button id="lang"></button>
+        <button id="theme"></button>
+        <button id="help"></button>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="scene">
+      <div id="view"></div>
+      <div id="map"></div>
+      <div id="players"></div>
+      <div id="guide" role="status"></div>
+    </section>
+    <aside class="file">
+      <div id="summary"></div>
+      <div id="evidence"></div>
+      <div id="goal"></div>
+    </aside>
+    <div class="tools">
+      <button id="undo"></button><button id="reset"></button>
+      <button id="hint"></button><button id="accuse"></button>
+    </div>
+    <noscript>Bitte aktiviere JavaScript zum Spielen. Enable JavaScript to play.</noscript>
+  </main>
+  <footer class="wrap">
+    <a href="../"><i></i>Gridroom</a>
+    <a href="../blackout/"><img alt="" src="../blackout/mark.svg">Blackout</a>
+  </footer>
+  <dialog aria-labelledby="modalTitle"></dialog>
+</body>
+</html>

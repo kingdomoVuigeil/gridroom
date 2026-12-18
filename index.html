@@ -7,7 +7,7 @@
   <meta name="description" content="Play Beacon, Tidepath, and Canopy. Three ways to fill a grid, with exactly one solution per board.">
   <title>Gridroom · The Puzzle Lab</title>
   <link rel="icon" type="image/png" href="./gridroom.png">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=2">
   <script type="module" src="./app.mjs"></script>
 </head>
 <body>
@@ -35,6 +35,13 @@
       <nav class="selector panel" aria-labelledby="games-title">
         <h2 class="panel-label" id="games-title">Puzzle types</h2>
         <div class="game-list" id="games"></div>
+        <div class="more-games">
+          <h2 class="panel-label">More games</h2>
+          <a href="./blackout/"><img src="./blackout/mark.svg" alt="">Blackout</a>
+          <a href="./eyewitness/"><img src="./eyewitness/mark.svg" alt="">Eyewitness</a>
+          <a href="./language-hacker/"><img src="./language-hacker/mark.svg" alt="">Language Hacker</a>
+          <a href="./alphabet-economy/"><img src="./alphabet-economy/mark.svg" alt="">Alphabet Economy</a>
+        </div>
       </nav>
 
       <section class="play panel" id="play" aria-labelledby="game-title">

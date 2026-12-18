@@ -10,8 +10,21 @@ Three placement puzzles, each with a 5 × 5, 6 × 6, and 7 × 7 board.
 
 Use **Place** to add or remove a piece and **Mark empty** to cross out a square. Right-clicking a playable square also toggles a cross. Use Tab to enter the board, the arrow keys to navigate, and Enter or Space to play. Hints explain a deduction and highlight a square. The browser saves progress on each board.
 
+## Detective games
+
+- [Blackout](https://kingdomovuigeil.github.io/gridroom/blackout/) · Reconstruct where each guest stood before and after the power outage. Guests may stay or pass through one door. Find the guest who reached the victim.
+- [Eyewitness](https://kingdomovuigeil.github.io/gridroom/eyewitness/) · Match the guests to the sightlines on the floor plan. Look through glass and follow reflections to find the unseen witness who committed the murder.
+
+Each game includes 12 cases in German and English. Choose a portrait and tap a room or arrow to place it. Tap a placed piece to remove it. The game stores progress and stars in your browser. Share a particular case with `?case=1` through `?case=12`.
+
+## Word games
+
+[Language Hacker](https://kingdomovuigeil.github.io/gridroom/language-hacker/) and [Alphabet Economy](https://kingdomovuigeil.github.io/gridroom/alphabet-economy/).
+
 ## Run locally
 
 From the repository folder, run `python -m http.server 4173` and open [localhost:4173](http://localhost:4173/). No install or build step is required.
 
 Run `node verify.mjs` to confirm that every board has exactly one solution and that the stored solution satisfies its rules. Board layouts, clues, and rules live in the three game modules.
+
+Run `node blackout/verify.mjs` and `node eyewitness/verify.mjs` with Node.js 22.18+ to enumerate the legal placements and verify each mystery has exactly one solution.
