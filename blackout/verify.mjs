@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {cases, roomNames, violations} from './cases.js';
+import {doorway} from './manor.js';
+import './check-hard.mjs';
 
 // Rebuild every possible journey independently from the floor plan. This
 // checks uniqueness without assuming a culprit or trusting clue pruning.
@@ -83,7 +85,42 @@ function checkCase(c) {
   }
 }
 
-for (const c of cases) {
+assert.deepEqual(cases.map(c => c.difficulty), [1,2,3,4].flatMap(d => Array(4).fill(d)));
+// Check the clickable floor plans against the movement rules, including doors
+// between rooms of different sizes and the two ends of each staircase.
+for (const c of cases.filter(c => c.boxes)) {
+  const {rooms, boxes, doors, stairs, solution} = c;
+  assert(rooms.every(r => roomNames[r]));
+  assert.deepEqual(violations(c,solution), []);
+  assert.equal(new Set(stairs.flat()).size, stairs.length * 2);
+  for (const floor of [0,1]) {
+    const cells = new Set();
+    for (const [f,x,y,w,h] of boxes) {
+      if (f !== floor) continue;
+      assert(x >= 0 && y >= 0 && x+w <= 120 && y+h <= 56);
+      for (let u=x; u<x+w; ++u) for (let v=y; v<y+h; ++v) {
+        const key = v*120 + u;
+        assert(!cells.has(key), 'Overlapping rooms');
+        cells.add(key);
+      }
+    }
+    assert.equal(cells.size,120*56);
+  }
+  for(const [a,b] of doors) {
+    if(boxes[a][0] === boxes[b][0]) doorway(boxes[a], boxes[b]);
+  }
+  for (let a=0; a<rooms.length; ++a) {
+    if (a === c.target) continue;
+    for (let b=0; b<rooms.length; ++b) {
+      const step = solution.map(row => row.map(()=>-1));
+      step[0][0]=a;
+      step[1][0]=b;
+      const allowed=a===b || doors.some(pair=>pair.includes(a) && pair.includes(b));
+      for(const lang of [0,1]) assert.equal(!violations(c,step,lang).length,allowed);
+    }
+  }
+}
+for (const c of cases.filter(c => !c.boxes)) {
   checkCase(c);
   const total = enumerate(c);
   console.log(c.title[1] + ' ✓ 1 solution from ' + total + ' valid arrangements');

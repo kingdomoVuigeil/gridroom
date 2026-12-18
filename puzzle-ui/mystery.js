@@ -19,9 +19,9 @@ const records = gameSave.records || {};
 let lang = load('gridroom.mystery.lang') === 1 ? 1 : 0;
 const t = (de,en)=>lang ? en : de;
 const beforeAfter = time => time ? t('Nachher','After') : t('Vorher','Before');
-const difficulty = c => [null,t('Leicht','Easy'),t('Mittel','Medium'),t('Schwer','Hard')][c.difficulty];
+const difficulty = c => [t('Sehr leicht','Very easy'),t('Leicht','Easy'),t('Mittel','Medium'),t('Schwer','Hard')][c.difficulty-(blackout?1:0)];
 const entry = new URL(location.href);
-let api, art, id, c, board, selected, time, history, hints, errors, solved, lines=true, replaying=false;
+let api, art, manor, id, c, board, selected, time, history, hints, errors, solved, lines=true, replaying=false;
 let noticeTimer;
 let currentClue = 0;
 function isValid(data){
@@ -71,6 +71,7 @@ function openCase(index,restart=false){
 }
 function renderMain(){
   root.lang=t('de','en');
+  root.classList.toggle('twoFloors',!!c.boxes);
   document.title=title+' · '+c.title[lang];
   $('nav').setAttribute('aria-label',t('Spielmenü','Game menu'));
   $('#cases').innerHTML=icon('folder')+'<span>'+t('Fälle','Cases')+'</span>'+icon('down');
@@ -93,7 +94,7 @@ function renderMain(){
     t(`Wer sah ${c.victim}, ohne selbst gesehen zu werden?`,`Who saw ${c.victim} without being seen?`))+'</span>';
   $('#players').setAttribute('aria-label',t('Verdächtige','Suspects'));
   $('#fieldNote').innerHTML=icon('book')+'<span>'+shortRules()+'</span>';
-  $('#fieldNote').hidden=blackout && c.difficulty!==1;
+  $('#fieldNote').hidden=blackout && c.difficulty!==1 && !c.boxes;
   label($('#previous'),t('Voriger Hinweis','Previous clue'));
   label($('#following'),t('Nächster Hinweis','Next clue'));
   $('#map').setAttribute('aria-label',t('Tatort','Crime scene'));
@@ -101,6 +102,8 @@ function renderMain(){
   render();
 }
 function shortRules(){
+  if(c.boxes)return t('Jeder Gast darf bleiben, durch eine Tür gehen oder eine Treppe nehmen. Gleiche Buchstaben verbinden die Etagen. Die Exponate haben einen weißen Rand.',
+    'Stay, use one door or take one staircase. Match the letters between floors. Each exhibit has a white outline.');
   if(blackout)return t('Jeder Gast bleibt im Raum oder geht durch eine Tür. Pro Raum sind zwei Personen erlaubt. '+c.victim+' war vorher allein.',
     'Each guest stays put or moves through one door. A room holds up to two people. '+c.victim+' started alone.');
   if(c.difficulty===1 && id<2)return t('Jeder Pfeil steht für eine Person und ihre Blickrichtung. Der Blick endet an der ersten Person oder Mauer.',
@@ -124,26 +127,29 @@ const victim = ()=>`<span class="victim" title="${t('Opfer','Victim')} · ${c.vi
 function token(p){
   return `<span class="token" data-token="${p}">${face(p)}<b>${c.names[p][0]}</b></span>`;
 }
-function makeRoom(key,i){
+function makeRoom(key,i,extra={}){
   const name=api.roomNames[key][lang];
   const people=c.names.map((_,p)=>p).filter(p=>board[time][p]===i);
   const target=i===c.target;
   const inRoom=people.map(p=>c.names[p]);
   if(target)inRoom.push(c.victim);
-  return `<button class="room ${target?'crime':''}" data-loc="${i}" aria-label="${[name,...inRoom].join(', ')}" ${solved?'disabled':''}>
-    ${art(key,c.rooms.length===6)}
-    <span class="roomName">${name}</span>
-    <span class="occupants">${target?victim():''}${people.map(token).join('')}${inRoom.length<2 && (!target || time) && !solved?'<span class="blank">'+icon('plus')+'</span>':''}</span>
+  const desc=[name,extra.details,...inRoom].filter(Boolean).join(', ');
+  const attrs=extra.style ? `style="${extra.style}" title="${desc}"` : '';
+  return `<button class="room ${target?'crime':''}" data-loc="${i}" aria-label="${desc}" ${attrs} ${solved?'disabled':''}>
+    ${art(key,c.rooms.length===6,c.boxes?.[i])}
+    <span class="roomName">${name}${extra.stair||''}</span>
+    <span class="occupants">${extra.item||''}${target?victim():''}${people.map(token).join('')}${inRoom.length<2 && (!target || time) && !solved?'<span class="blank">'+icon('plus')+'</span>':''}</span>
   </button>`;
 }
 function house(){
+  if(c.boxes)return manor.render(c,lang,makeRoom);
   const cols=c.rooms.length/2;
   const doors=c.doors.map(([a,b])=>{
     const v=Math.abs(a-b)===1;
     const x=(a%cols+b%cols+1)*50/cols, y=v?(a<cols?25:75):50;
     return `<i class="door ${v?'vertical':''}" style="left:${x}%;top:${y}%"></i>`;
   }).join('');
-  return `<div class="house cols${cols}" style="--cols:${cols}">${c.rooms.map(makeRoom).join('')}${doors}</div>`;
+  return `<div class="house cols${cols}" style="--cols:${cols}">${c.rooms.map((key,i)=>makeRoom(key,i)).join('')}${doors}</div>`;
 }
 function linesOfSight(){
   return `<svg class="rays" viewBox="0 0 ${c.size*100} ${c.size*100}" aria-hidden="true">${c.spots.map((_,i)=>{
@@ -226,6 +232,7 @@ function guide(){
     t('Prüfe die rot markierten Hinweise.','Check the clues marked in red.');
   if(!board[time].includes(-1))return t('Wechsle zu „'+beforeAfter(1-time)+'“.','Switch to “'+beforeAfter(1-time)+'”.');
   const name='<b>'+c.names[selected]+'</b>';
+  if(c.boxes)return t(`Tippe für ${name} auf den Raumnamen oder das Plus.`,`Tap a room name or plus sign for ${name}.`);
   return blackout?t(`Tippe auf einen Raum für ${name}.`,`Tap a room for ${name}.`):t(`Wähle für ${name} ein Feld mit Pfeil.`,`Tap an arrow spot for ${name}.`);
 }
 function tell(msg,warning=false){
@@ -307,7 +314,7 @@ function hint(){
   hints++;
   save();
   render();
-  const place=blackout?api.roomNames[c.rooms[i]][lang]:coord(c.spots[i]);
+  const place=blackout?api.roomNames[c.rooms[i]][lang]+(c.boxes?' · '+manor.roomDetails(c,i,lang):''):coord(c.spots[i]);
   tell(`${blackout?beforeAfter(side)+' · ':''}<b>${c.names[p]}</b> → ${place}`);
   $(`[data-loc="${i}"]`).classList.add('flash');
 }
@@ -318,9 +325,15 @@ function modal(heading,html){
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;
 }
-function casesMenu(){
+function casesMenu(level=c.difficulty){
   const total=api.cases.filter((_,i)=>records[i]?.best).length;
-  modal(t('Fall wählen','Choose a case'),`<p>${total} / ${api.cases.length} ${t('gelöst','solved')}</p><div class="caseList">${api.cases.map((item,i)=>{
+  const filter=blackout?`<div class="levels" role="group" aria-label="${t('Schwierigkeitsgrad','Difficulty')}">${[1,2,3,4].map(d=>{
+    const solved=api.cases.filter((item,i)=>item.difficulty===d && records[i]?.best).length;
+    const count=api.cases.filter(item=>item.difficulty===d).length;
+    return `<button data-level="${d}" aria-pressed="${d===level}">${difficulty({difficulty:d})}<small>${solved} / ${count}</small></button>`;
+  }).join('')}</div>`:'';
+  modal(t('Fall wählen','Choose a case'),`<p>${total} / ${api.cases.length} ${t('gelöst','solved')}</p>${filter}<div class="caseList">${api.cases.map((item,i)=>{
+    if(blackout && item.difficulty!==level)return '';
     const best=records[i]?.best;
     return `<button data-case="${i}" aria-current="${id===i}"><strong>${pad(i+1)}</strong>
       <span>${item.title[lang]}</span><small>${best?'★'.repeat(best):difficulty(item)}</small></button>`;
@@ -332,8 +345,13 @@ function help(){
       'Choose a portrait and then a room. Place everyone both before and after the blackout. You can switch views at any time.'),
     t('Pro Raum sind höchstens zwei Personen erlaubt. Das Opfer zählt mit. Es bleibt im selben Raum und ist vorher allein.',
       'Each room holds up to two people, including the victim. The victim stays in the same room and starts out alone.'),
-    t('Im Dunkeln bleiben die Gäste stehen oder gehen durch genau eine Tür. Die hellen Lücken in den Wänden zeigen die offenen Türen.',
-      'Each guest stays put or goes through one door during the blackout. Light gaps in the walls mark open doors.'),
+    ...(c.boxes ? [
+      t('Im Dunkeln darf jeder Gast bleiben, durch eine helle Tür gehen oder eine Treppe nehmen. Treppe A führt zu A, B zu B. Eine Treppe zählt als ganzer Zug und ist keine Tür.',
+        'Each guest may stay, go through a light doorway or take one staircase. A leads to A, B to B. Stairs use the entire move and do not count as doors.'),
+      t('In jedem Raum zählt nur das farbige Exponat mit weißem Rand. In der Raumübersicht findest du Farben, Türen und Treppen. Bei Angaben zur Zahl der Gäste zählt das Opfer nicht mit.',
+        'Only the colored object outlined in white counts as an exhibit. The room guide lists colors, doors and stairs. Guest counts exclude the victim.')
+    ] : [t('Im Dunkeln bleiben die Gäste stehen oder gehen durch genau eine Tür. Die hellen Lücken in den Wänden zeigen die offenen Türen.',
+      'Each guest stays put or goes through one door during the blackout. Light gaps in the walls mark open doors.')]),
     t('Wer nach dem Stromausfall beim Opfer war, hat den Mord begangen.','The person who ended up with the victim committed the murder.')
   ]:[
     t('Wähle ein Porträt und dann einen Platz mit Pfeil. Jede Person blickt geradeaus in Pfeilrichtung.',
@@ -405,13 +423,14 @@ async function replay(){
       time=1;
       render();
       tell(t('Eine Minute im Dunkeln …','One minute in the dark…'));
-      map.animate([{filter:'brightness(1)'},{filter:'brightness(.52)'},{filter:'brightness(.52)'},{filter:'brightness(1)'}],{duration:1420});
+      map.animate([{filter:'brightness(1)'},{filter:'brightness(.52)'},{filter:'brightness(.52)'},{filter:'brightness(1)'}],{duration:c.boxes?1930:1420});
       c.names.forEach((_,p)=>{
         const el=actor(p), now=el.getBoundingClientRect();
+        if(c.boxes)return manor.motion(c,p,el,old[p]);
         el.animate([{transform:`translate(${old[p].x-now.x}px,${old[p].y-now.y}px)`},{transform:'translate(0,0)'}],
           {duration:1250,easing:'ease-in-out'});
       });
-      await pause(1500);
+      await pause(c.boxes?2000:1500);
     }else{
       tell(t('Die Blicke der Gäste …','Follow the guests’ sightlines…'));
       const rays=[...document.querySelectorAll('[data-ray]')];
@@ -471,9 +490,10 @@ function restart(){
     'Your current placements will be cleared. Your best score will be kept.')}</p>
     <div class="row"><button data-action="close">${t('Abbrechen','Cancel')}</button><button class="primary" data-action="reset">${t('Neu starten','Restart')}</button></div>`);
 }
-export function start(game,roomArt){
+export function start(game,roomArt,building){
   api=game;
   art=roomArt;
+  manor=building;
   $('header').insertAdjacentHTML('afterbegin',night(blackout));
   $('.scene').insertAdjacentHTML('beforeend',`<div class="strip"><button id="previous">${icon('next')}</button><button id="clueNow"></button><button id="following">${icon('next')}</button></div>`);
   $('#goal').insertAdjacentHTML('afterend','<button id="fieldNote"></button>');
@@ -484,7 +504,7 @@ export function start(game,roomArt){
   $('#clueNow').onclick=()=>$('.file').scrollIntoView({block:'start'});
   for(const node of ['#players','#map'])$(node).setAttribute('role','group');
   const handlers={
-    cases:casesMenu,lang:()=>{lang=1-lang;store('gridroom.mystery.lang',lang);renderMain();},
+    cases:()=>casesMenu(),lang:()=>{lang=1-lang;store('gridroom.mystery.lang',lang);renderMain();},
     theme:()=>{setMode(root.dataset.theme==='dark'?'light':'dark');store('gridroom.mystery.theme',root.dataset.theme);},
     help,undo,reset:restart,hint,accuse
   };
@@ -497,6 +517,9 @@ export function start(game,roomArt){
     render();
   };
   $('#map').onclick=e=>{
+    if(e.target.closest('#directory')){
+      return modal(t('Raumübersicht','Room guide'),manor.directory(c,api.roomNames,lang));
+    }
     const button=e.target.closest('[data-loc]');
     if(!button || solved)return;
     const piece=e.target.closest('[data-token]');
@@ -518,7 +541,11 @@ export function start(game,roomArt){
   dialog.onclick=e=>{
     const b=e.target.closest('button');
     if(!b)return;
-    if(b.dataset.case!=null)openCase(+b.dataset.case);
+    if(b.dataset.level!=null){
+      casesMenu(+b.dataset.level);
+      $(`[data-level="${b.dataset.level}"]`).focus({preventScroll:true});
+    }
+    else if(b.dataset.case!=null)openCase(+b.dataset.case);
     else if(b.dataset.blame!=null)blame(+b.dataset.blame);
     else actions[b.dataset.action]?.();
   };

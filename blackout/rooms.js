@@ -50,16 +50,22 @@ function floor(k){
   if(k===0 || k===1) return repeat(5,i=>repeat(3,j=>r(j*48-i%2*22,i*12,48,12,['#be8457','#ce9766','#bd8151','#dc9e62'][(i+j*3)%4],0,'stroke="#815238" stroke-width=".7"')+line(`M${j*48+3-i%2*22} ${i*12+3}h40`,'#e2af7480')));
   return repeat(4,i=>repeat(4,j=>r(i*15,j*15,15,15,[,,['#e3bc87','#bd8350'],['#edf0cd','#8db1ab'],['#97ad6e','#88a366']][k][(i+j)%2],0,'stroke="#654e3966" stroke-width=".7"')));
 }
-export function roomArt(key,small){
-  const [k,cloth,items]=layouts[key], w=small?166:240,h=172;
+export function roomArt(key,small,box){
+  const [k,cloth,items]=layouts[key];
+  const w=box?box[3]*4:small?166:240, h=box?box[4]*4:172;
+  const rw=box?Math.min(w-25,184):w*.69, rh=box?Math.min(h-22,140):108;
+  const x=box?(w-rw)/2:w*.155, y=box?(h-rh)/2:36;
+  // Only the bright, outlined exhibit may depict a clock or lamp in the new cases.
+  const decor=box?items.filter(([art])=>art!==clock && art!==lamp):items;
+  const scale=box?(box[4]>40 || box[3]>48?.83:.52):small?.7:.94;
   const pattern=`planks-${key}`;
   return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true" class="roomArt">
   <defs><pattern id="${pattern}" width="${k<2?96:60}" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(${[0,90,45,0,0][k]})">${floor(k)}</pattern></defs>
   ${r(0,0,w,h,'url(#'+pattern+')',0)}
   ${r(0,0,w,h,'none',0,'stroke="#421c1844" stroke-width="13"')}
-  ${r(w*.155,36,w*.69,108,cloth,3,'stroke="#443326af" stroke-width="2"')}
-  ${r(w*.155+4,40,w*.69-8,100,'none',2,'stroke="#ffe3a2aa" stroke-width="2"')}
-  ${r(w*.155+8,44,w*.69-16,92,'none',2,'stroke="#fbe8af85" stroke-dasharray="2 3" stroke-width="3"')}
-  ${items.map(([art,x,y,a])=>at(art,x<0?w+x:x,y<0?h+y:y,a,small?.7:.94)).join('')}
+  ${r(x,y,rw,rh,cloth,3,'stroke="#443326af" stroke-width="2"')}
+  ${r(x+4,y+4,rw-8,rh-8,'none',2,'stroke="#ffe3a2aa" stroke-width="2"')}
+  ${r(x+8,y+8,rw-16,rh-16,'none',2,'stroke="#fbe8af85" stroke-dasharray="2 3" stroke-width="3"')}
+  ${decor.map(([art,x,y,a])=>at(art,x<0?w+x:x,y<0?h+y:y,a,scale)).join('')}
   </svg>`;
 }

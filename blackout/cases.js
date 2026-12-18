@@ -1,3 +1,5 @@
+import { hardCases } from './hard.js';
+
 // The victim is separate from the players and occupies one place at both times.
 export const roomNames = {
   salon: ['Salon', 'Lounge'], study: ['Büro', 'Study'], hall: ['Diele', 'Hall'],
@@ -39,6 +41,13 @@ export function violations(c, board, lang = 0) {
     const to = after[p];
     if (from < 0 || to < 0 || from === to) return;
     if (!c.doors.some(pair => pair.includes(from) && pair.includes(to))) {
+      if (c.stairs) {
+        const floors = c.boxes[from][0] !== c.boxes[to][0];
+        issues.push(c.names[p] + (floors
+          ? (lang ? ' needs matching stairs in both rooms.' : ' braucht in beiden Räumen dieselbe Treppe.')
+          : (lang ? ' needs a direct door between those rooms.' : ' braucht eine direkte Tür zwischen den Räumen.')));
+        return;
+      }
       issues.push(c.names[p] + (lang ? ' cannot get there through one door.'
         : ' kann diesen Weg nicht durch eine einzige Tür zurücklegen.'));
     }
@@ -281,5 +290,6 @@ export const cases = [
     solution: [[5,0,3,0,4,4],[5,1,4,3,4,3]]
   }, ({at,people,moves,seen,trace,together}) => [
     people(pre,3,1), together(pre,B,D), at(post,D,3), seen(A,5), seen(E,4), together(post,C,E), trace(F,C), moves(4)
-  ])
+  ]),
+  ...hardCases
 ];

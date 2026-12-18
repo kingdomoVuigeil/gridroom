@@ -12,10 +12,11 @@ Use **Place** to add or remove a piece and **Mark empty** to cross out a square.
 
 ## Detective games
 
-- [Blackout](https://kingdomovuigeil.github.io/gridroom/blackout/) · Reconstruct where each guest stood before and after the power outage. Guests may stay or pass through one door. Find the guest who reached the victim.
+- [Blackout](https://kingdomovuigeil.github.io/gridroom/blackout/) · Reconstruct where each guest stood before and after the power outage. Find the guest who reached the victim. The 16 cases progress from Very easy to Hard.
+- [Blackout cases 13–16](https://kingdomovuigeil.github.io/gridroom/blackout/?case=13) · Investigate two floors. Each guest can stay put, pass through one door or use a staircase with matching letters. Use the room guide to check exhibit colors and connections. The victim takes up a place in the room but is excluded from guest counts.
 - [Eyewitness](https://kingdomovuigeil.github.io/gridroom/eyewitness/) · Match the guests to the sightlines on the floor plan. Look through glass and follow reflections to find the unseen witness who committed the murder.
 
-Each game includes 12 cases in German and English. Choose a portrait and tap a room or arrow to place it. Tap a placed piece to remove it. The game stores progress and stars in your browser. Share a particular case with `?case=1` through `?case=12`.
+Both games are available in German and English. Choose a portrait and tap a room or arrow to place it. Tap a placed piece to remove it. The game stores progress and stars in your browser. Append `?case=1` to a game URL and replace the number to share a particular case. Eyewitness includes 12 cases.
 
 ## Word games
 
